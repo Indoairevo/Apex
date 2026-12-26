@@ -12,19 +12,27 @@ jobs:
   build-apk:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source
+      - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Reassemble uploaded ZIP parts
+        run: |
+          cat Apex-Duel-Android-Enhanced-v1.4.0.zip.part01 Apex-Duel-Android-Enhanced-v1.4.0.zip.part02 > source.zip
+          unzip -q source.zip
+          test -f apex_v14_work/package.json
+          test -d apex_v14_work/android
 
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        working-directory: apex_v14_work
+        run: npm install
 
       - name: Build web app
+        working-directory: apex_v14_work
         run: npm run build
 
       - name: Set up Java
@@ -37,15 +45,15 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Build debug APK
+        working-directory: apex_v14_work/android
         run: |
-          chmod +x android/gradlew
-          cd android
+          chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
           name: apex-duel-android-debug
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: apex_v14_work/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
