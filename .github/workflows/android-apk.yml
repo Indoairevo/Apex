@@ -2,7 +2,8 @@ name: Android APK Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -15,63 +16,49 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Reassemble uploaded ZIP parts
-        run: |
-          cat Apex-Duel-Android-Enhanced-v1.4.0.zip.part01 Apex-Duel-Android-Enhanced-v1.4.0.zip.part02 > source.zip
-          unzip -q source.zip
-          test -f apex_v14_work/package.json
-          test -d apex_v14_work/android
-
-      - name: Fix async shader compilation callback
-        working-directory: apex_v14_work
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("src/game/RaceWorld.ts")
-          s = p.read_text()
-          old = "this.loadingStage = 'Building grid, rivals and vehicle systems…';\n      this.emitHud();\n      window.setTimeout(() => {"
-          new = "this.loadingStage = 'Building grid, rivals and vehicle systems…';\n      this.emitHud();\n      window.setTimeout(async () => {"
-          if old not in s:
-              raise SystemExit("Expected shader callback was not found; refusing to modify source blindly.")
-          p.write_text(s.replace(old, new, 1))
-          PY
-
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
       - name: Install dependencies
-        working-directory: apex_v14_work
-        run: |
-          npm install
-          npm install --no-save esbuild
+        run: npm ci
+
+      - name: Lint TypeScript
+        run: npm run lint
 
       - name: Build web app
-        working-directory: apex_v14_work
         run: npm run build
+
+      - name: Sync web app into Android project
+        run: npx cap sync android
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: ''
+
+      - name: Install Android SDK platform and build tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Build debug APK
-        working-directory: apex_v14_work/android
+        working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
           name: apex-duel-android-debug
-          path: apex_v14_work/android/app/build/outputs/apk/debug/*.apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
