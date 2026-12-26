@@ -1,0 +1,20 @@
+{
+  "name": "Apex Duel: Ultimate Edition",
+  "short_name": "Apex Duel",
+  "description": "High-speed 3D GT300 & EB110 circuit racing duel with 5 circuits, dynamic weather, live 3D garage customizer, and MAX ultra-realistic graphics.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "categories": ["games", "racing"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
