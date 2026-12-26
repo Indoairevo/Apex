@@ -15,7 +15,7 @@ import {
   updateCarVisual,
 } from './carLoader';
 import { PooledRaceParticles } from './particles';
-import { getNextAdaptiveRenderScale } from './performance';
+import { getNextAdaptiveFpsEma, getNextAdaptiveRenderScale } from './performance';
 import {
   AI_PERSONALITIES,
   applyCoinBundleExchange,
@@ -4358,7 +4358,11 @@ export class RaceWorld {
     // Pausing on app background prevents OS suspension gaps from lowering quality.
     if (!document.hidden && Number.isFinite(rawDt) && rawDt > 0.004) {
       const instantaneousFps = Math.min(120, 1 / rawDt);
-      this.adaptiveFpsEma += (instantaneousFps - this.adaptiveFpsEma) * 0.08;
+      this.adaptiveFpsEma = getNextAdaptiveFpsEma(
+        this.adaptiveFpsEma,
+        instantaneousFps,
+        Math.min(rawDt, 0.05)
+      );
       this.adaptiveSampleSec += Math.min(rawDt, 0.05);
       this.adaptiveCooldownSec += Math.min(rawDt, 0.05);
     }
