@@ -99,14 +99,42 @@ const hud = new RaceHud(hudRoot, {
 // Load only the player's chosen chassis before starting WebGL. The second
 // chassis is streamed later when race opponents are prepared.
 const bootSplash = document.getElementById('boot-splash');
+const bootProgress = document.getElementById('boot-progress');
+const bootPercent = document.getElementById('boot-percent');
+const bootMessage = bootSplash?.querySelector<HTMLElement>('[data-boot-message]');
 const bootCarModel = CAR_VARIANTS[loadProfile().selectedCar].model;
-void preloadCarModelAsset(bootCarModel)
+function updateBootProgress(progress: number | null, stage: string) {
+  if (bootMessage) bootMessage.textContent = stage;
+  if (progress === null) {
+    bootProgress?.classList.add('is-indeterminate');
+    bootProgress?.removeAttribute('aria-valuenow');
+    bootProgress?.setAttribute('aria-valuetext', stage);
+    if (bootPercent) bootPercent.textContent = '—';
+    return;
+  }
+
+  const percent = Math.round(Math.max(0, Math.min(1, progress)) * 100);
+  bootProgress?.classList.remove('is-indeterminate');
+  bootProgress?.setAttribute('aria-valuenow', String(percent));
+  bootProgress?.setAttribute('aria-valuetext', `${stage} ${percent}%`);
+  if (bootProgress) bootProgress.style.setProperty('--load-progress', String(percent / 100));
+  if (bootPercent) bootPercent.textContent = `${percent}%`;
+}
+
+void preloadCarModelAsset(bootCarModel, (progress, stage) => {
+  if (progress === 1) {
+    updateBootProgress(null, 'Preparing your 3D garage…');
+    return;
+  }
+  updateBootProgress(progress, stage);
+})
   .then(() => {
     if (!canvasRoot.isConnected) return;
     const createdWorld = new RaceWorld(canvasRoot, hud.minimapCanvas, (snap) => {
       hud.update(snap);
     });
     world = createdWorld;
+    updateBootProgress(1, 'Your garage is ready.');
     bootSplash?.classList.add('boot-splash-done');
     window.setTimeout(() => bootSplash?.remove(), 520);
     const params = new URLSearchParams(window.location.search);
@@ -114,8 +142,7 @@ void preloadCarModelAsset(bootCarModel)
   })
   .catch((error: unknown) => {
     console.error('Apex Duel startup asset load failed:', error);
-    const message = bootSplash?.querySelector<HTMLElement>('[data-boot-message]');
-    if (message) message.textContent = 'Game startup failed. Check available storage / connection, then reload.';
+    if (bootMessage) bootMessage.textContent = 'Game startup failed. Check available storage / connection, then reload.';
     const retry = document.createElement('button');
     retry.className = 'boot-splash-retry';
     retry.type = 'button';

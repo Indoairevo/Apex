@@ -30,8 +30,19 @@
       <div class="boot-splash-mark">AD</div>
       <div class="boot-splash-kicker">APEX DUEL · ULTIMATE</div>
       <div class="boot-splash-title">PREPARING YOUR GARAGE</div>
-      <div class="boot-splash-track"><span></span></div>
-      <div class="boot-splash-message" data-boot-message>Streaming your selected vehicle…</div>
+      <div
+        class="boot-splash-track is-indeterminate"
+        id="boot-progress"
+        role="progressbar"
+        aria-label="Loading selected vehicle"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuetext="Streaming vehicle geometry"
+      ><span></span></div>
+      <div class="boot-splash-status">
+        <div class="boot-splash-message" data-boot-message>Streaming your selected vehicle…</div>
+        <div class="boot-splash-percent" id="boot-percent" aria-hidden="true">—</div>
+      </div>
     </div>
     <div id="canvas-root"></div>
     <div id="hud-root"></div>

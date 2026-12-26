@@ -180,8 +180,14 @@ export function isCarModelLoaded(modelId: CarModelId): boolean {
   return PARSED_MODEL_CACHE.has(modelId);
 }
 
-export function preloadCarModelAsset(modelId: CarModelId): Promise<void> {
-  if (PARSED_MODEL_CACHE.has(modelId)) return Promise.resolve();
+export function preloadCarModelAsset(
+  modelId: CarModelId,
+  onProgress?: (progress: number | null, stage: string) => void
+): Promise<void> {
+  if (PARSED_MODEL_CACHE.has(modelId)) {
+    onProgress?.(1, 'Vehicle geometry ready.');
+    return Promise.resolve();
+  }
   const inFlight = MODEL_LOADS.get(modelId);
   if (inFlight) return inFlight;
 
@@ -189,11 +195,43 @@ export function preloadCarModelAsset(modelId: CarModelId): Promise<void> {
   const load = fetch(url, { cache: 'force-cache' })
     .then((response) => {
       if (!response.ok) throw new Error(`Unable to load car model (${response.status})`);
-      return response.arrayBuffer();
+      const contentLength = Number(response.headers.get('content-length'));
+      const totalBytes =
+        Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null;
+      const reader = response.body?.getReader();
+      if (!reader) {
+        onProgress?.(null, 'Streaming vehicle geometry…');
+        return response.arrayBuffer().then((buffer) => new Uint8Array(buffer));
+      }
+
+      return (async () => {
+        const chunks: Uint8Array[] = [];
+        let receivedBytes = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          receivedBytes += value.byteLength;
+          onProgress?.(
+            totalBytes ? Math.min(0.9, (receivedBytes / totalBytes) * 0.9) : null,
+            'Streaming vehicle geometry…'
+          );
+        }
+
+        const bytes = new Uint8Array(receivedBytes);
+        let offset = 0;
+        for (const chunk of chunks) {
+          bytes.set(chunk, offset);
+          offset += chunk.byteLength;
+        }
+        onProgress?.(0.9, 'Decoding vehicle geometry…');
+        return bytes;
+      })().finally(() => reader.releaseLock());
     })
-    .then((buffer) => {
-      const parsed = parseBinaryModel(modelId, new Uint8Array(buffer));
+    .then((bytes) => {
+      const parsed = parseBinaryModel(modelId, bytes);
       PARSED_MODEL_CACHE.set(modelId, parsed);
+      onProgress?.(1, 'Vehicle geometry ready.');
     })
     .catch((error: unknown) => {
       MODEL_LOADS.delete(modelId);

@@ -8,8 +8,10 @@ A mobile-first 3D circuit racing game built with **Three.js**, **TypeScript**, *
 - Fourteen selectable Supra and EB110 variants, a 3D garage, paint and performance customization, and persistent player progression.
 - Touch steering, accelerator, brake, drift and nitro controls, plus keyboard and Bluetooth gamepad support.
 - Adaptive mobile render resolution, quality presets, lazy-loaded car geometry, and streamed / disposed track sectors.
+- First-boot car streaming progress tied to downloaded and decoded model data, with an accessible indeterminate fallback when byte totals are unavailable.
 - Instanced track scenery and pooled impact particles to keep repeated effects lightweight.
 - Android immersive landscape mode, app lifecycle pause handling, and offline PWA support.
+- Release builds are bounded to a maximum APK size of 1 GB; CI rejects any APK above that limit and the local `npm run size:check` command reports the current bundle/APK size.
 
 ## Run and validate
 

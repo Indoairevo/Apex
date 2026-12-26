@@ -20,6 +20,7 @@ The current game already has six circuits, 14 car variants, multiple race modes,
 ### 2. Protect frame pacing and memory first
 
 - Keep simulation independent from render resolution; tune adaptive scaling based on sustained frame-time samples, not single-frame spikes.
+- Apply adaptive render scale to both the main renderer and the MAX post-processing composer; reduce weather particle budgets in step with the active render scale.
 - Set explicit mobile budgets for device pixel ratio, shadow maps, bloom, particles, texture dimensions, and active track sectors. Disable or reduce expensive effects on low-tier devices.
 - Reuse geometry/materials and pooled objects; dispose WebGL resources when streamed sectors or vehicles are removed. Check context-loss and app-resume behavior.
 - Profile draw calls, GPU time, allocations, garbage-collection pauses, and memory on device before changing thresholds.

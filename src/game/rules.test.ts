@@ -45,6 +45,7 @@ import {
   serializeProfileExport,
 } from './storage';
 import { TRACK_DEFINITIONS, TRACK_IDS } from './tracks';
+import { getNextAdaptiveRenderScale } from './performance';
 
 test('track spline forms a continuous closed circuit with unit normals', () => {
   assert.ok(TRACK.N > 400);
@@ -237,6 +238,15 @@ test('telemetry helpers clamp dt, compute gears, and format labels', () => {
   assert.equal(formatRaceTime(65.42), '1:05.42');
   assert.equal(formatOrdinal(1), '1st');
   assert.equal(formatOrdinal(4), '4th');
+});
+
+test('adaptive graphics scaling reduces resolution under load and restores it gradually', () => {
+  assert.equal(getNextAdaptiveRenderScale(1, 42), 0.92);
+  assert.equal(getNextAdaptiveRenderScale(0.68, 42), 0.66);
+  assert.equal(getNextAdaptiveRenderScale(0.92, 57), 0.96);
+  assert.equal(getNextAdaptiveRenderScale(0.99, 60), 1);
+  assert.equal(getNextAdaptiveRenderScale(0.8, 50), 0.8);
+  assert.equal(getNextAdaptiveRenderScale(0.8, Number.NaN), 0.8);
 });
 
 test('computeAiControl picks an open overtake lane when blocked by slower lead car', () => {
