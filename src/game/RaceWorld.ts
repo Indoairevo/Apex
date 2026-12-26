@@ -15,6 +15,7 @@ import {
   updateCarVisual,
 } from './carLoader';
 import { PooledRaceParticles } from './particles';
+import { getNextAdaptiveRenderScale } from './performance';
 import {
   AI_PERSONALITIES,
   applyCoinBundleExchange,
@@ -995,9 +996,16 @@ export class RaceWorld {
 
   private getRainQualityScale(): number {
     const q = this.profile.graphics.quality;
-    if (q === 'max') return 1.0;
-    if (this.isSoftwareGl) return 0.45;
-    return q === 'low' ? 0.35 : q === 'medium' ? 0.65 : q === 'high' ? 0.85 : 1.0;
+    const presetScale = this.isSoftwareGl
+      ? 0.45
+      : q === 'low'
+        ? 0.35
+        : q === 'medium'
+          ? 0.65
+          : q === 'high'
+            ? 0.85
+            : 1.0;
+    return presetScale * Math.max(0.5, this.adaptiveRenderScale);
   }
 
   private getEnvMap(tod: TimeOfDay): THREE.Texture | null {
@@ -4347,8 +4355,8 @@ export class RaceWorld {
       return;
     }
 
-    // Ignore large gaps caused by app switching or the OS suspending the WebView.
-    if (Number.isFinite(rawDt) && rawDt > 0.004 && rawDt < 0.12) {
+    // Pausing on app background prevents OS suspension gaps from lowering quality.
+    if (!document.hidden && Number.isFinite(rawDt) && rawDt > 0.004) {
       const instantaneousFps = Math.min(120, 1 / rawDt);
       this.adaptiveFpsEma += (instantaneousFps - this.adaptiveFpsEma) * 0.08;
       this.adaptiveSampleSec += Math.min(rawDt, 0.05);
@@ -4358,18 +4366,18 @@ export class RaceWorld {
     if (this.adaptiveSampleSec < 2 || this.adaptiveCooldownSec < 3) return;
     this.adaptiveSampleSec = 0;
 
-    let nextScale = this.adaptiveRenderScale;
-    if (this.adaptiveFpsEma < 43) {
-      // More headroom on thermally constrained phones; keep physics/UI at full precision.
-      nextScale = Math.max(0.66, this.adaptiveRenderScale - 0.08);
-    } else if (this.adaptiveFpsEma > 56) {
-      nextScale = Math.min(1, this.adaptiveRenderScale + 0.04);
-    }
+    // More headroom on thermally constrained phones; physics/UI stay at full precision.
+    const nextScale = getNextAdaptiveRenderScale(
+      this.adaptiveRenderScale,
+      this.adaptiveFpsEma
+    );
 
     if (Math.abs(nextScale - this.adaptiveRenderScale) < 0.005) return;
     this.adaptiveRenderScale = nextScale;
     this.adaptiveCooldownSec = 0;
-    this.renderer.setPixelRatio(Math.max(0.66, this.qualityPixelRatio * nextScale));
+    const pixelRatio = Math.max(0.66, this.qualityPixelRatio * nextScale);
+    this.renderer.setPixelRatio(pixelRatio);
+    this.composer?.setPixelRatio(pixelRatio);
   }
 
   private renderScene() {

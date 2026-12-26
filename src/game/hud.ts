@@ -351,12 +351,37 @@ export class RaceHud {
             </button>
           </div>
 
+          <section class="festival-menu" aria-label="Primary racing actions">
+            <div class="festival-menu-copy">
+              <span class="festival-kicker mono">APEX FESTIVAL · EVENT 01</span>
+              <strong>Choose your next drive</strong>
+            </div>
+            <div class="festival-actions">
+              <button type="button" class="festival-action festival-primary" data-menu-action="quick">
+                <span class="festival-action-icon" aria-hidden="true">▶</span>
+                <span><b>Quick Race</b><small>Start now</small></span>
+              </button>
+              <button type="button" class="festival-action" data-menu-action="championship">
+                <span class="festival-action-icon" aria-hidden="true">◆</span>
+                <span><b>Championship</b><small>5-round season</small></span>
+              </button>
+              <button type="button" class="festival-action" data-menu-action="garage">
+                <span class="festival-action-icon" aria-hidden="true">◇</span>
+                <span><b>Garage</b><small>Cars & upgrades</small></span>
+              </button>
+              <button type="button" class="festival-action" data-menu-action="world">
+                <span class="festival-action-icon" aria-hidden="true">⌖</span>
+                <span><b>World Map</b><small>Choose circuit</small></span>
+              </button>
+            </div>
+          </section>
+
           <nav class="hub-tabs" role="tablist" aria-label="Showroom navigation">
-            <button type="button" class="tab-btn active" role="tab" data-tab="race" aria-selected="true">Race</button>
+            <button type="button" class="tab-btn active" role="tab" data-tab="race" aria-selected="true">Play</button>
             <button type="button" class="tab-btn" role="tab" data-tab="garage" aria-selected="false">Garage</button>
-            <button type="button" class="tab-btn" role="tab" data-tab="tracks" aria-selected="false">Tracks</button>
-            <button type="button" class="tab-btn" role="tab" data-tab="modes" aria-selected="false">Modes</button>
-            <button type="button" class="tab-btn" role="tab" data-tab="settings" aria-selected="false">Settings</button>
+            <button type="button" class="tab-btn" role="tab" data-tab="tracks" aria-selected="false">World</button>
+            <button type="button" class="tab-btn" role="tab" data-tab="modes" aria-selected="false">Events</button>
+            <button type="button" class="tab-btn" role="tab" data-tab="settings" aria-selected="false">Profile</button>
           </nav>
 
           <div class="hub-body">
@@ -731,19 +756,19 @@ export class RaceHud {
           </div>
 
           <div class="hud-block hud-cluster">
-            <div class="speed-readout">
+            <div class="speed-readout" role="meter" aria-label="Vehicle speed">
               <span class="gear-badge" id="hud-gear">1</span>
-              <span class="speed-num mono" id="hud-speed">0</span>
+              <span class="speed-num mono" id="hud-speed" aria-live="off">0</span>
               <span class="speed-unit">KM/H</span>
             </div>
             <div class="bars-stack">
               <div class="meter-row">
                 <span class="meter-tag">RPM</span>
-                <div class="meter-track"><div class="meter-fill rpm-fill" id="hud-rpm"></div></div>
+                <div class="meter-track" id="hud-rpm-track" role="progressbar" aria-label="Engine RPM" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="meter-fill rpm-fill" id="hud-rpm"></div></div>
               </div>
               <div class="meter-row">
                 <span class="meter-tag">NOS</span>
-                <div class="meter-track"><div class="meter-fill nitro-fill" id="hud-nitro"></div></div>
+                <div class="meter-track" id="hud-nitro-track" role="progressbar" aria-label="Nitro" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="meter-fill nitro-fill" id="hud-nitro"></div></div>
               </div>
             </div>
           </div>
@@ -767,7 +792,7 @@ export class RaceHud {
 
         <div class="status-strip hidden" id="hud-status-strip"></div>
         <div class="race-banner hidden" id="hud-banner"></div>
-        <div class="center-callout" id="hud-countdown"></div>
+        <div class="center-callout" id="hud-countdown" aria-live="assertive"></div>
         <div class="launch-control-box hidden" id="hud-launch-box">
           <div class="launch-header">
             <span>LAUNCH CONTROL</span>
@@ -817,7 +842,7 @@ export class RaceHud {
           <p class="loader-eyebrow mono">PRE-RACE SYSTEM CHECK</p>
           <h2>Preparing Circuit</h2>
           <p class="modal-sub" id="load-label">Streaming nearby sectors…</p>
-          <div class="load-track"><div class="load-fill" id="load-bar"></div></div>
+          <div class="load-track" id="race-load-track" role="progressbar" aria-label="Race loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="load-fill" id="load-bar"></div></div>
           <div class="loader-foot"><span class="mono">ASSET STREAMING</span><strong id="load-percent" class="mono">0%</strong></div>
           <div class="loader-sectors" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
           <p class="loader-tip">Only the sectors ahead are loaded. Distant scenery streams as you drive.</p>
@@ -1214,6 +1239,24 @@ export class RaceHud {
     });
     this.root.querySelectorAll<HTMLElement>('[data-pane]').forEach((pane) => {
       this.tabPanels.set(pane.dataset.pane as HubTab, pane);
+    });
+
+    // Primary Festival menu: every action routes to a real implemented system.
+    this.root.querySelectorAll<HTMLButtonElement>('[data-menu-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const action = btn.dataset.menuAction;
+        if (action === 'quick') {
+          this.cb.onSelectRaceMode('quick');
+          this.cb.onStartRace();
+        } else if (action === 'championship') {
+          this.cb.onSelectRaceMode('championship');
+          this.cb.onStartRace();
+        } else if (action === 'garage') {
+          this.switchTab('garage');
+        } else if (action === 'world') {
+          this.switchTab('tracks');
+        }
+      });
     });
 
     // Quick Setup Controls
@@ -2009,6 +2052,8 @@ export class RaceHud {
       this.loadBarEl.style.width = `${pct}%`;
       this.loadPercentEl.textContent = `${pct}%`;
       this.loadLabelEl.textContent = snap.loadText;
+      this.root.querySelector('#race-load-track')?.setAttribute('aria-valuenow', String(pct));
+      this.root.querySelector('#race-load-track')?.setAttribute('aria-valuetext', `${pct}% · ${snap.loadText}`);
     }
 
     if (snap.mode === 'count' || snap.mode === 'race') {
@@ -2066,6 +2111,8 @@ export class RaceHud {
       this.rpmBarEl.style.width = `${Math.round(snap.rpmRatio * 100)}%`;
       this.nitroBarEl.style.width = `${Math.round(snap.nitroRatio * 100)}%`;
       this.nitroBarEl.classList.toggle('nitro-active', snap.nitroActive);
+      this.root.querySelector('#hud-rpm-track')?.setAttribute('aria-valuenow', String(Math.round(snap.rpmRatio * 100)));
+      this.root.querySelector('#hud-nitro-track')?.setAttribute('aria-valuenow', String(Math.round(snap.nitroRatio * 100)));
       this.offTrackEl.classList.toggle('hidden', !snap.offTrack);
       this.wrongWayEl.classList.toggle('hidden', !snap.wrongWay);
 
