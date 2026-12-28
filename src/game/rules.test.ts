@@ -45,7 +45,7 @@ import {
   serializeProfileExport,
 } from './storage';
 import { TRACK_DEFINITIONS, TRACK_IDS } from './tracks';
-import { getNextAdaptiveRenderScale } from './performance';
+import { getNextAdaptiveFpsEma, getNextAdaptiveRenderScale } from './performance';
 
 test('track spline forms a continuous closed circuit with unit normals', () => {
   assert.ok(TRACK.N > 400);
@@ -247,6 +247,23 @@ test('adaptive graphics scaling reduces resolution under load and restores it gr
   assert.equal(getNextAdaptiveRenderScale(0.99, 60), 1);
   assert.equal(getNextAdaptiveRenderScale(0.8, 50), 0.8);
   assert.equal(getNextAdaptiveRenderScale(0.8, Number.NaN), 0.8);
+});
+
+test('adaptive FPS smoothing is time-based and refresh-rate independent', () => {
+  let at60Hz = 60;
+  let at120Hz = 60;
+
+  for (let frame = 0; frame < 60; frame += 1) {
+    at60Hz = getNextAdaptiveFpsEma(at60Hz, 40, 1 / 60);
+  }
+  for (let frame = 0; frame < 120; frame += 1) {
+    at120Hz = getNextAdaptiveFpsEma(at120Hz, 40, 1 / 120);
+  }
+
+  assert.ok(Math.abs(at60Hz - at120Hz) < 1e-9);
+  assert.ok(at60Hz < 41);
+  assert.equal(getNextAdaptiveFpsEma(55, Number.NaN, 1 / 60), 55);
+  assert.equal(getNextAdaptiveFpsEma(55, 40, 0), 55);
 });
 
 test('computeAiControl picks an open overtake lane when blocked by slower lead car', () => {

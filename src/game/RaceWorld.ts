@@ -15,7 +15,7 @@ import {
   updateCarVisual,
 } from './carLoader';
 import { PooledRaceParticles } from './particles';
-import { getNextAdaptiveRenderScale } from './performance';
+import { getNextAdaptiveFpsEma, getNextAdaptiveRenderScale } from './performance';
 import {
   AI_PERSONALITIES,
   applyCoinBundleExchange,
@@ -380,6 +380,7 @@ export class RaceWorld {
   private accumSec = 0;
   private totalClockSec = 0;
   private disposed = false;
+  private pageHidden = document.hidden;
 
   // Zero-GC scratch objects
   private tmpMat = new THREE.Matrix4();
@@ -741,6 +742,7 @@ export class RaceWorld {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleBlur);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.renderer.domElement.addEventListener('pointerdown', this.handleCanvasPointerDown);
     window.addEventListener('pointermove', this.handleCanvasPointerMove);
     window.addEventListener('pointerup', this.handleCanvasPointerUp);
@@ -3014,7 +3016,7 @@ export class RaceWorld {
   }
 
   private wakeLoopNow() {
-    if (!this.isSoftwareGl || this.disposed) return;
+    if (!this.isSoftwareGl || this.disposed || this.pageHidden) return;
     if (this.paceTimer !== null) {
       clearTimeout(this.paceTimer);
       this.paceTimer = null;
@@ -4358,7 +4360,11 @@ export class RaceWorld {
     // Pausing on app background prevents OS suspension gaps from lowering quality.
     if (!document.hidden && Number.isFinite(rawDt) && rawDt > 0.004) {
       const instantaneousFps = Math.min(120, 1 / rawDt);
-      this.adaptiveFpsEma += (instantaneousFps - this.adaptiveFpsEma) * 0.08;
+      this.adaptiveFpsEma = getNextAdaptiveFpsEma(
+        this.adaptiveFpsEma,
+        instantaneousFps,
+        Math.min(rawDt, 0.05)
+      );
       this.adaptiveSampleSec += Math.min(rawDt, 0.05);
       this.adaptiveCooldownSec += Math.min(rawDt, 0.05);
     }
@@ -4396,7 +4402,7 @@ export class RaceWorld {
   }
 
   private renderMenuOnce() {
-    if (this.disposed) return;
+    if (this.disposed || this.pageHidden) return;
     if (this.isSoftwareGl) {
       if (this.menuRenderTimer !== null) {
         clearTimeout(this.menuRenderTimer);
@@ -4414,7 +4420,7 @@ export class RaceWorld {
   }
 
   private scheduleNextFrame() {
-    if (this.disposed) return;
+    if (this.disposed || this.pageHidden) return;
     if (this.isSoftwareGl) {
       const delay =
         this.mode === 'menu' || this.mode === 'pause' || this.mode === 'done'
@@ -4433,7 +4439,7 @@ export class RaceWorld {
   }
 
   private frameLoop = (nowMs: number) => {
-    if (this.disposed) return;
+    if (this.disposed || this.pageHidden) return;
 
     const rawDt = (nowMs - this.prevMs) / 1000;
     this.updateAdaptiveResolution(rawDt);
@@ -4648,6 +4654,30 @@ export class RaceWorld {
     this.isDraggingShowroom = false;
   };
 
+  private handleVisibilityChange = () => {
+    const hidden = document.hidden;
+    if (hidden === this.pageHidden || this.disposed) return;
+    this.pageHidden = hidden;
+
+    if (hidden) {
+      if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+      if (this.paceTimer !== null) clearTimeout(this.paceTimer);
+      this.paceTimer = null;
+      if (this.menuRenderTimer !== null) clearTimeout(this.menuRenderTimer);
+      this.menuRenderTimer = null;
+      this.keys = {};
+      this.touchState = { st: 0, th: 0, br: 0, hb: 0, nt: 0 };
+      this.isDraggingShowroom = false;
+      this.audio.silence();
+      return;
+    }
+
+    // Exclude background time so resuming never injects a large simulation delta.
+    this.prevMs = performance.now();
+    this.scheduleNextFrame();
+  };
+
   private handleBlur = () => {
     this.keys = {};
     this.touchState = { st: 0, th: 0, br: 0, hb: 0, nt: 0 };
@@ -4670,6 +4700,7 @@ export class RaceWorld {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleBlur);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.renderer.domElement.removeEventListener('pointerdown', this.handleCanvasPointerDown);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
