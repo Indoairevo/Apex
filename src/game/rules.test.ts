@@ -73,6 +73,17 @@ test('all 6 playable circuits have valid distinct closed splines and bounds', ()
   assert.ok(lengths.size >= 4, 'circuits should have distinct track lengths');
 });
 
+test('Fuji Waterfall Touge has a long lap with both technical corners and usable straights', () => {
+  const japan = TRACK_DEFINITIONS.japan.data;
+  assert.ok(japan.len >= 3400 && japan.len <= 3700, 'Fuji Touge should be roughly 3.5 km');
+  assert.ok(japan.N > 900, 'the longer Fuji route should retain dense spline sampling');
+
+  const technicalSamples = japan.ka.filter((curvature) => curvature > 0.018).length;
+  const straightSamples = japan.ka.filter((curvature) => curvature < 0.008).length;
+  assert.ok(technicalSamples > 300, 'the route should contain many linked corners');
+  assert.ok(straightSamples > 180, 'the route should retain long acceleration sections');
+});
+
 test('driveCar accelerates, activates nitro at speed, and triggers braking state', () => {
   const car = createCarState('sup');
   placeCar(car, 0, 0);
