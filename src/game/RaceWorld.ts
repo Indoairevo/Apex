@@ -1592,6 +1592,100 @@ export class RaceWorld {
           grp.add(arch);
         }
       }
+
+      // Elevated Neo-Tokyo ring road: a separate, streamed skyline layer.
+      // It is scenery only, kept well outside the drivable ribbon and instanced by support.
+      {
+        const elevatedSide = -1;
+        const elevatedOffset = wallOffset + 62;
+        const deckHalfWidth = 5.4;
+        const deckY = 19.5;
+        const deckVertices: number[] = [];
+        const deckIndices: number[] = [];
+        const glowVertices: number[] = [];
+        const glowIndices: number[] = [];
+
+        for (let k = 0; k <= count; k++) {
+          const i = (i0 + k) % N;
+          const cx = track.x[i] + track.nx[i] * elevatedSide * elevatedOffset;
+          const cz = track.z[i] + track.nz[i] * elevatedSide * elevatedOffset;
+          deckVertices.push(
+            cx - track.nx[i] * deckHalfWidth, deckY, cz - track.nz[i] * deckHalfWidth,
+            cx + track.nx[i] * deckHalfWidth, deckY, cz + track.nz[i] * deckHalfWidth
+          );
+
+          for (const edge of [-1, 1]) {
+            const ex = cx + track.nx[i] * edge * (deckHalfWidth - 0.18);
+            const ez = cz + track.nz[i] * edge * (deckHalfWidth - 0.18);
+            const halfGlow = 0.12;
+            glowVertices.push(
+              ex - track.nx[i] * halfGlow, deckY + 0.12, ez - track.nz[i] * halfGlow,
+              ex + track.nx[i] * halfGlow, deckY + 0.12, ez + track.nz[i] * halfGlow
+            );
+          }
+        }
+        for (let k = 0; k < count; k++) {
+          const a = k * 2;
+          deckIndices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+          for (let edge = 0; edge < 2; edge++) {
+            const g = (k * 2 + edge) * 2;
+            glowIndices.push(g, g + 2, g + 1, g + 1, g + 2, g + 3);
+          }
+        }
+
+        const deckGeometry = new THREE.BufferGeometry();
+        deckGeometry.setAttribute('position', new THREE.Float32BufferAttribute(deckVertices, 3));
+        deckGeometry.setIndex(deckIndices);
+        deckGeometry.computeVertexNormals();
+        const deck = new THREE.Mesh(
+          deckGeometry,
+          new THREE.MeshStandardMaterial({
+            color: 0x202b3a,
+            roughness: 0.62,
+            metalness: 0.48,
+            side: THREE.DoubleSide,
+          })
+        );
+        deck.receiveShadow = true;
+        grp.add(deck);
+
+        const glowGeometry = new THREE.BufferGeometry();
+        glowGeometry.setAttribute('position', new THREE.Float32BufferAttribute(glowVertices, 3));
+        glowGeometry.setIndex(glowIndices);
+        glowGeometry.computeVertexNormals();
+        grp.add(new THREE.Mesh(
+          glowGeometry,
+          new THREE.MeshBasicMaterial({
+            color: 0x19dfff,
+            transparent: true,
+            opacity: 0.9,
+            side: THREE.DoubleSide,
+          })
+        ));
+
+        const supportCount = Math.max(1, Math.ceil(count / 34));
+        const supportGeometry = new THREE.CylinderGeometry(1.25, 1.75, deckY, 7);
+        const supportMaterial = new THREE.MeshStandardMaterial({
+          color: 0x465466,
+          roughness: 0.72,
+          metalness: 0.42,
+        });
+        const supports = new THREE.InstancedMesh(supportGeometry, supportMaterial, supportCount);
+        let supportIndex = 0;
+        for (let i = i0 + 12; i < i1; i += 34) {
+          const x = track.x[i] + track.nx[i] * elevatedSide * elevatedOffset;
+          const z = track.z[i] + track.nz[i] * elevatedSide * elevatedOffset;
+          this.tmpPos.set(x, deckY * 0.5, z);
+          this.tmpQuat.identity();
+          this.tmpScale.set(1, 1, 1);
+          this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+          supports.setMatrixAt(supportIndex++, this.tmpMat);
+        }
+        supports.count = supportIndex;
+        supports.instanceMatrix.needsUpdate = true;
+        supports.computeBoundingSphere();
+        grp.add(supports);
+      }
     } else if (theme.propStyle === 'japan') {
       // Japanese mountain pass: instanced vermilion torii gates, sakura crowns and warm lanterns.
       const gateIndices: number[] = [];
@@ -1791,6 +1885,143 @@ export class RaceWorld {
         if (rockInstances.instanceColor) rockInstances.instanceColor.needsUpdate = true;
         rockInstances.computeBoundingSphere();
         grp.add(rockInstances);
+      }
+
+
+      // A compact cedar-and-copper mountain temple in its own streamed sector.
+      // Low-poly roof tiers and instanced pillars keep the landmark Android-friendly.
+      const templeChunk = Math.floor(NCH * 0.68);
+      if (ci === templeChunk) {
+        const templeIndex = (i0 + Math.floor(count * 0.56)) % N;
+        const templeSide = -1;
+        const templeOffset = wallOffset + 52;
+        const templeX = track.x[templeIndex] + track.nx[templeIndex] * templeSide * templeOffset;
+        const templeZ = track.z[templeIndex] + track.nz[templeIndex] * templeSide * templeOffset;
+        const temple = new THREE.Group();
+        temple.position.set(templeX, 0, templeZ);
+        temple.rotation.y = track.h[templeIndex];
+
+        const stone = new THREE.MeshStandardMaterial({ color: 0x777b78, roughness: 0.96, flatShading: true });
+        const cedar = new THREE.MeshStandardMaterial({ color: 0x633c2d, roughness: 0.82 });
+        const vermilion = new THREE.MeshStandardMaterial({ color: 0x9d2938, roughness: 0.54, metalness: 0.12 });
+        const roofTile = new THREE.MeshStandardMaterial({ color: 0x202b38, roughness: 0.4, metalness: 0.34 });
+        const warmGold = new THREE.MeshStandardMaterial({ color: 0xd5a64e, metalness: 0.68, roughness: 0.28 });
+        const shoji = new THREE.MeshStandardMaterial({
+          color: 0xf1dfc2,
+          emissive: 0x5a3320,
+          emissiveIntensity: 0.16,
+          roughness: 0.76,
+        });
+
+        const foundation = new THREE.Mesh(new THREE.BoxGeometry(29, 1.2, 23), stone);
+        foundation.position.y = 0.6;
+        temple.add(foundation);
+
+        const hall = new THREE.Mesh(new THREE.BoxGeometry(21, 7.2, 15), cedar);
+        hall.position.y = 4.8;
+        temple.add(hall);
+
+        const porch = new THREE.Mesh(new THREE.BoxGeometry(24, 0.55, 5.5), cedar);
+        porch.position.set(0, 1.3, 9.2);
+        temple.add(porch);
+
+        const stepGeo = new THREE.BoxGeometry(15, 0.42, 1.6);
+        for (let step = 0; step < 3; step++) {
+          const stair = new THREE.Mesh(stepGeo, stone);
+          stair.position.set(0, 0.34 + step * 0.36, 12.1 + step * 1.38);
+          temple.add(stair);
+        }
+
+        const pillarGeometry = new THREE.CylinderGeometry(0.42, 0.5, 6.9, 8);
+        const pillars = new THREE.InstancedMesh(
+          pillarGeometry,
+          vermilion,
+          8
+        );
+        let pillarIndex = 0;
+        for (const x of [-9.2, -3.1, 3.1, 9.2]) {
+          for (const z of [-6.1, 6.1]) {
+            this.tmpPos.set(x, 4.7, z);
+            this.tmpQuat.identity();
+            this.tmpScale.set(1, 1, 1);
+            this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+            pillars.setMatrixAt(pillarIndex++, this.tmpMat);
+          }
+        }
+        pillars.instanceMatrix.needsUpdate = true;
+        pillars.computeBoundingSphere();
+        temple.add(pillars);
+
+        const panelGeometry = new THREE.BoxGeometry(2.5, 4.9, 0.22);
+        const panels = new THREE.InstancedMesh(panelGeometry, shoji, 6);
+        for (let panel = 0; panel < 6; panel++) {
+          this.tmpPos.set(-7.5 + panel * 3, 4.75, 7.62);
+          this.tmpQuat.identity();
+          this.tmpScale.set(1, 1, 1);
+          this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+          panels.setMatrixAt(panel, this.tmpMat);
+        }
+        panels.instanceMatrix.needsUpdate = true;
+        panels.computeBoundingSphere();
+        temple.add(panels);
+
+        const lowerRoof = new THREE.Mesh(new THREE.ConeGeometry(16.2, 3.6, 4, 1), roofTile);
+        lowerRoof.rotation.y = Math.PI * 0.25;
+        lowerRoof.position.y = 10.1;
+        temple.add(lowerRoof);
+
+        const upperRoof = new THREE.Mesh(new THREE.ConeGeometry(9.4, 2.7, 4, 1), roofTile);
+        upperRoof.rotation.y = Math.PI * 0.25;
+        upperRoof.position.y = 13.9;
+        temple.add(upperRoof);
+
+        const ridge = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.34, 0.55), warmGold);
+        ridge.position.y = 12.0;
+        temple.add(ridge);
+
+        const finialStem = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.45, 2.7, 8), warmGold);
+        finialStem.position.y = 15.8;
+        temple.add(finialStem);
+        const finialOrb = new THREE.Mesh(new THREE.SphereGeometry(0.68, 10, 8), warmGold);
+        finialOrb.position.y = 17.25;
+        temple.add(finialOrb);
+
+        const pond = new THREE.Mesh(
+          new THREE.BoxGeometry(22, 0.18, 4.5),
+          new THREE.MeshPhysicalMaterial({
+            color: 0x1d7180,
+            roughness: 0.2,
+            metalness: 0.22,
+            clearcoat: 0.85,
+            clearcoatRoughness: 0.12,
+          })
+        );
+        pond.position.set(0, 0.9, 16.1);
+        temple.add(pond);
+
+        const lanternGeometry = new THREE.BoxGeometry(1.05, 1.8, 1.05);
+        const lanternMaterial = new THREE.MeshStandardMaterial({
+          color: 0xffd99a,
+          emissive: 0xffa33c,
+          emissiveIntensity: 1.35,
+          roughness: 0.36,
+        });
+        const lanterns = new THREE.InstancedMesh(lanternGeometry, lanternMaterial, 4);
+        let lanternIndex = 0;
+        for (const x of [-13.4, 13.4]) {
+          for (const z of [-8.2, 8.2]) {
+            this.tmpPos.set(x, 2.3, z);
+            this.tmpQuat.identity();
+            this.tmpScale.set(1, 1, 1);
+            this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+            lanterns.setMatrixAt(lanternIndex++, this.tmpMat);
+          }
+        }
+        lanterns.instanceMatrix.needsUpdate = true;
+        lanterns.computeBoundingSphere();
+        temple.add(lanterns);
+
+        grp.add(temple);
       }
 
       const lanternIndices: number[] = [];
