@@ -1,0 +1,2085 @@
+From 83f8d120e2f50494959bec39bae8f5d18e4c7495 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 22:26:10 +0530
+Subject: [PATCH 1/5] Remove diamond packs that showed real prices but granted
+ diamonds for free
+
+No payment system exists behind these buttons. Coin exchange, missions and
+the daily bonus stay.
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VRs3L9uGg7BJahmBzCgqcg
+---
+ src/game/RaceWorld.ts  | 13 ----------
+ src/game/hud.ts        | 38 +++-------------------------
+ src/game/rules.test.ts | 15 ++++-------
+ src/game/rules.ts      | 56 ------------------------------------------
+ src/game/types.ts      | 10 --------
+ src/index.css          | 23 -----------------
+ src/index.ts           |  1 -
+ 7 files changed, 9 insertions(+), 147 deletions(-)
+
+diff --git a/src/game/RaceWorld.ts b/src/game/RaceWorld.ts
+index cda4bcf..41cf378 100644
+--- a/src/game/RaceWorld.ts
++++ b/src/game/RaceWorld.ts
+@@ -19,7 +19,6 @@ import { getNextAdaptiveRenderScale } from './performance';
+ import {
+   AI_PERSONALITIES,
+   applyCoinBundleExchange,
+-  applyDiamondPackPurchase,
+   applyWallBounce,
+   calculateRaceRewards,
+   CAR_IDS,
+@@ -79,7 +78,6 @@ import {
+   CarVariantId,
+   CoinBundle,
+   ControlInput,
+-  DiamondPack,
+   Difficulty,
+   GameMode,
+   GarageCamAngle,
+@@ -2706,17 +2704,6 @@ export class RaceWorld {
+     return true;
+   }
+ 
+-  public purchaseDiamondPack(packId: DiamondPack['id']): boolean {
+-    this.audio.unlock();
+-    const res = applyDiamondPackPurchase(this.profile.wallet, packId);
+-    if (!res) return false;
+-    this.profile.wallet = res.wallet;
+-    saveProfile(this.profile);
+-    this.audio.playDiamondPurchase();
+-    this.emitHud();
+-    return true;
+-  }
+-
+   public exchangeCoinBundle(bundleId: CoinBundle['id']): boolean {
+     this.audio.unlock();
+     const res = applyCoinBundleExchange(this.profile.wallet, bundleId);
+diff --git a/src/game/hud.ts b/src/game/hud.ts
+index fba9aff..8e4de2b 100644
+--- a/src/game/hud.ts
++++ b/src/game/hud.ts
+@@ -2,7 +2,6 @@ import {
+   CAR_IDS,
+   CAR_VARIANTS,
+   COIN_BUNDLES,
+-  DIAMOND_PACKS,
+   RACE_MODE_IDS,
+   RACE_MODES,
+   formatOrdinal,
+@@ -19,7 +18,6 @@ import {
+   CarCustomization,
+   CarVariantId,
+   CoinBundle,
+-  DiamondPack,
+   Difficulty,
+   EngineStage,
+   ExhaustStyle,
+@@ -50,7 +48,6 @@ export interface HudCallbacks {
+   onSelectTrack: (id: TrackId) => void;
+   onSelectCar: (id: CarVariantId) => void;
+   onUnlockCar: (id: CarVariantId, currency: 'coins' | 'diamonds') => boolean;
+-  onPurchaseDiamondPack: (packId: DiamondPack['id']) => boolean;
+   onExchangeCoinBundle: (bundleId: CoinBundle['id']) => boolean;
+   onClaimDaily: () => boolean;
+   onClaimMission: (missionId: MissionItem['id']) => boolean;
+@@ -346,7 +343,7 @@ export class RaceHud {
+             </div>
+             <span class="wallet-streak mono hidden" id="wallet-streak"></span>
+             <button type="button" class="store-open-btn" id="btn-open-store">
+-              + BUY &amp; MISSIONS
++              REWARDS &amp; MISSIONS
+               <span class="store-notify-dot hidden" id="store-notify-dot"></span>
+             </button>
+           </div>
+@@ -882,8 +879,8 @@ export class RaceHud {
+         <div class="modal-card store-card">
+           <div class="store-header">
+             <div>
+-              <h2>APEX VAULT &amp; MISSIONS</h2>
+-              <p class="store-sub">Earn Coins &amp; Diamonds by winning races, or boost your garage instantly</p>
++              <h2>REWARDS &amp; MISSIONS</h2>
++              <p class="store-sub">Earn Coins &amp; Diamonds by racing, completing missions and claiming the daily bonus</p>
+             </div>
+             <button type="button" class="mini-btn" id="btn-close-store">CLOSE</button>
+           </div>
+@@ -894,10 +891,6 @@ export class RaceHud {
+           </div>
+           <div class="store-toast hidden" id="store-toast"></div>
+           <div class="store-scroll">
+-            <div class="store-section">
+-              <span class="group-label">Buy Diamond Packs</span>
+-              <div class="diamond-pack-grid" id="store-diamond-packs"></div>
+-            </div>
+             <div class="store-section">
+               <span class="group-label">Exchange Diamonds for Coins</span>
+               <div class="coin-bundle-grid" id="store-coin-bundles"></div>
+@@ -1183,30 +1176,7 @@ export class RaceHud {
+       this.modeCards.set(id, card);
+     }
+ 
+-    // 6. Diamond Packs Store Grid
+-    const packGrid = this.root.querySelector('#store-diamond-packs')!;
+-    for (const p of DIAMOND_PACKS) {
+-      const total = p.diamonds + p.bonusDiamonds;
+-      const card = document.createElement('button');
+-      card.type = 'button';
+-      card.className = 'store-pack-card';
+-      card.dataset.packId = p.id;
+-      card.innerHTML = `
+-        ${p.badge ? `<span class="pack-badge">${p.badge}</span>` : ''}
+-        <div class="pack-gem-amt mono">&diams; ${total.toLocaleString()}</div>
+-        <div class="pack-name">${p.name}</div>
+-        <div class="pack-sub">${p.bonusDiamonds > 0 ? `${p.diamonds} + ${p.bonusDiamonds} Bonus` : p.tagline}</div>
+-        <span class="pack-buy-pill mono">${p.priceLabel}</span>
+-      `;
+-      card.addEventListener('click', () => {
+-        if (this.cb.onPurchaseDiamondPack(p.id)) {
+-          this.showStoreToast(`+${total.toLocaleString()} Diamonds credited to your Vault!`);
+-        }
+-      });
+-      packGrid.appendChild(card);
+-    }
+-
+-    // 7. Coin Exchange Bundles Grid
++    // 6. Coin Exchange Bundles Grid
+     const bundleGrid = this.root.querySelector('#store-coin-bundles')!;
+     for (const b of COIN_BUNDLES) {
+       const card = document.createElement('button');
+diff --git a/src/game/rules.test.ts b/src/game/rules.test.ts
+index 64e96db..0734211 100644
+--- a/src/game/rules.test.ts
++++ b/src/game/rules.test.ts
+@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
+ import {
+   AI_PERSONALITIES,
+   applyCoinBundleExchange,
+-  applyDiamondPackPurchase,
+   applyWallBounce,
+   calculateRaceRewards,
+   CAR_IDS,
+@@ -432,7 +431,7 @@ test('getVisibleChunkIndices streams a small circular window instead of renderin
+   assert.ok(endWin.has(1));
+ });
+ 
+-test('coin & diamond race rewards, win streaks, store packs, coin exchange, and daily bonus work accurately', () => {
++test('coin & diamond race rewards, win streaks, coin exchange, and daily bonus work accurately', () => {
+   const winReward = calculateRaceRewards({
+     raceMode: 'quick',
+     position: 1,
+@@ -467,16 +466,12 @@ test('coin & diamond race rewards, win streaks, store packs, coin exchange, and
+   assert.ok(lossReward.totalCoins > 0);
+ 
+   const baseProfile = createDefaultProfile();
+-  const bought = applyDiamondPackPurchase(baseProfile.wallet, 'turbo');
+-  assert.ok(bought !== null);
+-  assert.equal(bought.addedDiamonds, 285, 'Turbo Vault includes its 35-diamond bonus');
+-  assert.equal(bought.wallet.diamonds, baseProfile.wallet.diamonds + 285);
+-
+-  const exchanged = applyCoinBundleExchange(bought.wallet, 'coins-m');
++  const funded = { ...baseProfile.wallet, diamonds: 400 };
++  const exchanged = applyCoinBundleExchange(funded, 'coins-m');
+   assert.ok(exchanged !== null);
+   assert.equal(exchanged.addedCoins, 14000);
+-  assert.equal(exchanged.wallet.coins, bought.wallet.coins + 14000);
+-  assert.equal(exchanged.wallet.diamonds, bought.wallet.diamonds - 75);
++  assert.equal(exchanged.wallet.coins, funded.coins + 14000);
++  assert.equal(exchanged.wallet.diamonds, funded.diamonds - 75);
+ 
+   const poorWallet = { ...baseProfile.wallet, diamonds: 5 };
+   assert.equal(applyCoinBundleExchange(poorWallet, 'coins-s'), null);
+diff --git a/src/game/rules.ts b/src/game/rules.ts
+index 543b993..e88240e 100644
+--- a/src/game/rules.ts
++++ b/src/game/rules.ts
+@@ -7,7 +7,6 @@ import {
+   CarVariantId,
+   CoinBundle,
+   ControlInput,
+-  DiamondPack,
+   Difficulty,
+   RaceModeId,
+   RaceRewardLine,
+@@ -450,44 +449,6 @@ export const CAR_VARIANTS: Record<CarVariantId, CarVariant> = {
+   },
+ };
+ 
+-export const DIAMOND_PACKS: DiamondPack[] = [
+-  {
+-    id: 'pouch',
+-    name: 'Starter Pouch',
+-    tagline: 'Instant Diamond top-up for quick upgrades',
+-    diamonds: 80,
+-    bonusDiamonds: 0,
+-    priceLabel: '$0.99',
+-  },
+-  {
+-    id: 'turbo',
+-    name: 'Turbo Vault',
+-    tagline: 'Most popular pack for Hypercar unlocks',
+-    diamonds: 250,
+-    bonusDiamonds: 35,
+-    priceLabel: '$2.99',
+-    badge: 'POPULAR',
+-  },
+-  {
+-    id: 'pro',
+-    name: 'Pro Paddock Crate',
+-    tagline: 'Build & max multiple Stage 4 Hypercars',
+-    diamonds: 650,
+-    bonusDiamonds: 120,
+-    priceLabel: '$6.99',
+-    badge: '+18% BONUS',
+-  },
+-  {
+-    id: 'legend',
+-    name: 'Apex Legend Chest',
+-    tagline: 'Ultimate motorsport vault for full garage mastery',
+-    diamonds: 1600,
+-    bonusDiamonds: 450,
+-    priceLabel: '$14.99',
+-    badge: 'BEST VALUE',
+-  },
+-];
+-
+ export const COIN_BUNDLES: CoinBundle[] = [
+   {
+     id: 'coins-s',
+@@ -665,23 +626,6 @@ export function calculateRaceRewards(params: {
+   };
+ }
+ 
+-export function applyDiamondPackPurchase(
+-  wallet: WalletState,
+-  packId: DiamondPack['id']
+-): { wallet: WalletState; addedDiamonds: number } | null {
+-  const pack = DIAMOND_PACKS.find((p) => p.id === packId);
+-  if (!pack) return null;
+-  const addedDiamonds = pack.diamonds + pack.bonusDiamonds;
+-  return {
+-    addedDiamonds,
+-    wallet: {
+-      ...wallet,
+-      diamonds: wallet.diamonds + addedDiamonds,
+-      totalDiamondsEarned: wallet.totalDiamondsEarned + addedDiamonds,
+-    },
+-  };
+-}
+-
+ export function applyCoinBundleExchange(
+   wallet: WalletState,
+   bundleId: CoinBundle['id']
+diff --git a/src/game/types.ts b/src/game/types.ts
+index c95439f..a373711 100644
+--- a/src/game/types.ts
++++ b/src/game/types.ts
+@@ -151,16 +151,6 @@ export interface RaceRewardSummary {
+   breakdown: RaceRewardLine[];
+ }
+ 
+-export interface DiamondPack {
+-  id: 'pouch' | 'turbo' | 'pro' | 'legend';
+-  name: string;
+-  tagline: string;
+-  diamonds: number;
+-  bonusDiamonds: number;
+-  priceLabel: string;
+-  badge?: string;
+-}
+-
+ export interface CoinBundle {
+   id: 'coins-s' | 'coins-m' | 'coins-l';
+   name: string;
+diff --git a/src/index.css b/src/index.css
+index 9b59dae..dfb1fbe 100644
+--- a/src/index.css
++++ b/src/index.css
+@@ -1846,19 +1846,12 @@ input[type='range'] {
+   gap: 6px;
+ }
+ 
+-.diamond-pack-grid {
+-  display: grid;
+-  grid-template-columns: repeat(2, minmax(0, 1fr));
+-  gap: 8px;
+-}
+-
+ .coin-bundle-grid {
+   display: grid;
+   grid-template-columns: repeat(3, minmax(0, 1fr));
+   gap: 8px;
+ }
+ 
+-.store-pack-card,
+ .store-bundle-card {
+   position: relative;
+   display: flex;
+@@ -1878,7 +1871,6 @@ input[type='range'] {
+   border-color: rgba(250, 204, 21, 0.32);
+ }
+ 
+-.store-pack-card:hover,
+ .store-bundle-card:hover {
+   border-color: #ffffff;
+   transform: translateY(-1px);
+@@ -1901,12 +1893,6 @@ input[type='range'] {
+   background: #d97706;
+ }
+ 
+-.pack-gem-amt {
+-  font-size: 1.05rem;
+-  font-weight: 700;
+-  color: #67e8f9;
+-}
+-
+ .bundle-coins {
+   font-size: 0.96rem;
+   font-weight: 700;
+@@ -1924,7 +1910,6 @@ input[type='range'] {
+   color: var(--text-muted);
+ }
+ 
+-.pack-buy-pill,
+ .bundle-cost-pill {
+   margin-top: 3px;
+   padding: 3px 9px;
+@@ -1933,11 +1918,6 @@ input[type='range'] {
+   font-weight: 700;
+ }
+ 
+-.pack-buy-pill {
+-  background: linear-gradient(135deg, #38d2ff 0%, #2563eb 100%);
+-  color: #ffffff;
+-}
+-
+ .bundle-cost-pill {
+   background: rgba(56, 210, 255, 0.18);
+   border: 1px solid rgba(56, 210, 255, 0.5);
+@@ -2527,9 +2507,6 @@ html.touch-force-off .pedal-aux-col {
+     grid-template-columns: repeat(2, minmax(0, 1fr));
+     gap: 6px;
+   }
+-  .diamond-pack-grid {
+-    grid-template-columns: 1fr;
+-  }
+   .coin-bundle-grid {
+     grid-template-columns: 1fr;
+   }
+diff --git a/src/index.ts b/src/index.ts
+index 9a5a750..0e39a26 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -69,7 +69,6 @@ const hud = new RaceHud(hudRoot, {
+   onSelectTrack: (id) => world?.selectTrack(id),
+   onSelectCar: (id) => world?.selectCar(id),
+   onUnlockCar: (id, currency) => world?.unlockCar(id, currency) ?? false,
+-  onPurchaseDiamondPack: (packId) => world?.purchaseDiamondPack(packId) ?? false,
+   onExchangeCoinBundle: (bundleId) => world?.exchangeCoinBundle(bundleId) ?? false,
+   onClaimDaily: () => world?.claimDailyReward() ?? false,
+   onClaimMission: (missionId) => world?.claimMission(missionId) ?? false,
+-- 
+2.43.0
+
+
+From f609b18bded1fbaf2631fbe5d029062d8cf985dc Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 22:27:36 +0530
+Subject: [PATCH 2/5] Protect player saves
+
+- keep a backup copy and recover from it if the main save is damaged
+- reject unrelated JSON on import instead of resetting progress
+- sanitize every imported value before it reaches the game or the DOM
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VRs3L9uGg7BJahmBzCgqcg
+---
+ src/game/rules.test.ts |  68 ++++++++++++
+ src/game/storage.ts    | 233 ++++++++++++++++++++++++++++++++---------
+ 2 files changed, 253 insertions(+), 48 deletions(-)
+
+diff --git a/src/game/rules.test.ts b/src/game/rules.test.ts
+index 0734211..8bbff44 100644
+--- a/src/game/rules.test.ts
++++ b/src/game/rules.test.ts
+@@ -35,6 +35,11 @@ import {
+ } from './rules';
+ import {
+   awardChampionshipPoints,
++  BACKUP_KEY,
++  CORRUPT_KEY,
++  loadProfile,
++  saveProfile,
++  STORAGE_KEY,
+   createDefaultProfile,
+   createFreshChampionship,
+   DEFAULT_CUSTOMIZATION,
+@@ -485,3 +490,66 @@ test('coin & diamond race rewards, win streaks, coin exchange, and daily bonus w
+   assert.ok(getModPrice('engineStage:4')?.coins === 4800);
+   assert.equal(getModPrice('engineStage:1'), null);
+ });
++
++function withStorage(run: (store: Map<string, string>) => void) {
++  const store = new Map<string, string>();
++  const g = globalThis as unknown as { window?: unknown };
++  const previous = g.window;
++  g.window = {
++    localStorage: {
++      getItem: (k: string) => store.get(k) ?? null,
++      setItem: (k: string, v: string) => void store.set(k, v),
++    },
++  };
++  try {
++    run(store);
++  } finally {
++    g.window = previous;
++  }
++}
++
++test('a damaged save is kept aside and the last good backup is restored', () => {
++  withStorage((store) => {
++    const profile = createDefaultProfile();
++    profile.wallet.coins = 123456;
++    saveProfile(profile);
++
++    store.set(STORAGE_KEY, '{"wallet": {"coins": 12');
++    const restored = loadProfile();
++    assert.equal(restored.wallet.coins, 123456);
++    assert.equal(store.get(CORRUPT_KEY), '{"wallet": {"coins": 12');
++
++    store.set(STORAGE_KEY, 'null');
++    store.delete(BACKUP_KEY);
++    assert.equal(loadProfile().wallet.coins, createDefaultProfile().wallet.coins);
++  });
++});
++
++test('importing an unrelated JSON file is rejected', () => {
++  for (const json of ['{}', '[]', '{"name":"apex","version":"1.4.0"}', '42', 'null', 'oops']) {
++    assert.equal(parseProfileImport(json), null, json);
++  }
++});
++
++test('imported values are sanitized before they reach the game or the DOM', () => {
++  const hostile = createDefaultProfile() as unknown as Record<string, any>;
++  hostile.wallet.coins = 'lots';
++  hostile.selectedRaceMode = 'nope';
++  hostile.selectedTrack = 'constructor';
++  hostile.unlockedCars = ['toString', 'bugx'];
++  hostile.championship.standings[1].name = '<img src=x onerror=alert(1)>';
++  hostile.championship.standings[1].points = 9;
++  hostile.missions = [{ id: 'win-race', progress: 99, claimed: false, title: '<b>x</b>' }];
++
++  const safe = parseProfileImport(JSON.stringify(hostile));
++  assert.ok(safe);
++  assert.equal(safe.wallet.coins, 6500);
++  assert.equal(safe.selectedRaceMode, 'quick');
++  assert.equal(safe.selectedTrack, 'alpine');
++  assert.ok(safe.unlockedCars.includes('bugx'));
++  assert.ok(!(safe.unlockedCars as string[]).includes('toString'));
++  assert.equal(safe.championship.standings[0].points, 9);
++  assert.ok(!JSON.stringify(safe).includes('<'));
++  assert.equal(safe.missions.length, 4);
++  assert.equal(safe.missions[0].progress, 1);
++});
+diff --git a/src/game/storage.ts b/src/game/storage.ts
+index d10bbaf..ef90a9d 100644
+--- a/src/game/storage.ts
++++ b/src/game/storage.ts
+@@ -1,4 +1,5 @@
+-import { CAR_VARIANTS } from './rules';
++import { CAR_VARIANTS, RACE_MODE_IDS } from './rules';
++import { TRACK_IDS } from './tracks';
+ import {
+   CarCustomization,
+   CarVariantId,
+@@ -11,6 +12,8 @@ import {
+ 
+ export const STORAGE_KEY = 'apex_duel_ultimate_x_v2';
+ export const LEGACY_BEST_KEY = 'apex_duel_best_lap_sec';
++export const BACKUP_KEY = `${STORAGE_KEY}_backup`;
++export const CORRUPT_KEY = `${STORAGE_KEY}_corrupt`;
+ export const CHAMPIONSHIP_ROUNDS: TrackId[] = [
+   'alpine',
+   'coastal',
+@@ -210,48 +213,164 @@ export function sanitizePlateText(raw: string): string {
+   return cleaned || 'APEX';
+ }
+ 
++function isRecord(value: unknown): value is Record<string, unknown> {
++  return typeof value === 'object' && value !== null && !Array.isArray(value);
++}
++
++function num(value: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER): number {
++  return typeof value === 'number' && Number.isFinite(value)
++    ? Math.min(max, Math.max(min, value))
++    : fallback;
++}
++
++function oneOf<T>(value: unknown, allowed: readonly T[], fallback: T): T {
++  return allowed.includes(value as T) ? (value as T) : fallback;
++}
++
++function isCarId(value: unknown): value is CarVariantId {
++  return typeof value === 'string' && Object.hasOwn(CAR_VARIANTS, value);
++}
++
++function mergeChampionship(saved: unknown, base: ChampionshipState): ChampionshipState {
++  if (!isRecord(saved)) return base;
++  const rounds =
++    Array.isArray(saved.rounds) &&
++    saved.rounds.length === 5 &&
++    saved.rounds.every((id) => TRACK_IDS.includes(id as TrackId))
++      ? (saved.rounds as TrackId[])
++      : base.rounds;
++  const entries: unknown[] = Array.isArray(saved.standings) ? saved.standings : [];
++  // Names and colours always come from the game: only points and car are restored.
++  const standings = base.standings.map((entry) => {
++    const match = entries.find((e) => isRecord(e) && e.id === entry.id);
++    if (!isRecord(match)) return entry;
++    return {
++      ...entry,
++      carId: isCarId(match.carId) ? match.carId : entry.carId,
++      points: num(match.points, 0),
++    };
++  });
++  standings.sort((x, y) => y.points - x.points);
++  return {
++    active: saved.active === true,
++    completed: saved.completed === true,
++    roundIndex: Math.floor(num(saved.roundIndex, 0, 0, rounds.length - 1)),
++    rounds,
++    standings,
++  };
++}
++
++function mergeRecords(saved: unknown): PlayerProfile['records'] {
++  const out: PlayerProfile['records'] = {};
++  if (!isRecord(saved)) return out;
++  for (const id of TRACK_IDS) {
++    const rec = saved[id];
++    if (!isRecord(rec)) continue;
++    out[id] = {
++      bestLapSec: num(rec.bestLapSec, 0),
++      bestRaceSec: num(rec.bestRaceSec, 0),
++      bestDriftScore: num(rec.bestDriftScore, 0),
++    };
++  }
++  return out;
++}
++
++function mergeMissions(saved: unknown): MissionItem[] {
++  const entries: unknown[] = Array.isArray(saved) ? saved : [];
++  return createDefaultMissions().map((mission) => {
++    const match = entries.find((e) => isRecord(e) && e.id === mission.id);
++    if (!isRecord(match)) return mission;
++    return {
++      ...mission,
++      progress: num(match.progress, 0, 0, mission.target),
++      claimed: match.claimed === true,
++    };
++  });
++}
++
++function mergeOwnedMods(saved: unknown): PlayerProfile['ownedMods'] {
++  const out: PlayerProfile['ownedMods'] = {};
++  if (!isRecord(saved)) return out;
++  for (const [car, mods] of Object.entries(saved)) {
++    if (isCarId(car) && Array.isArray(mods)) {
++      out[car] = mods.filter((m): m is string => typeof m === 'string');
++    }
++  }
++  return out;
++}
++
+ export function mergeLoadedProfile(parsed: Partial<PlayerProfile>): PlayerProfile {
+   const base = createDefaultProfile();
+-  const validCar =
+-    parsed.selectedCar && parsed.selectedCar in CAR_VARIANTS
+-      ? parsed.selectedCar
+-      : base.selectedCar;
++  const wallet: Record<string, unknown> = isRecord(parsed.wallet) ? parsed.wallet : {};
++  const stats: Record<string, unknown> = isRecord(parsed.stats) ? parsed.stats : {};
++  const audio: Record<string, unknown> = isRecord(parsed.audio) ? parsed.audio : {};
++  const graphics: Record<string, unknown> = isRecord(parsed.graphics) ? parsed.graphics : {};
++  const unlocked: unknown[] = Array.isArray(parsed.unlockedCars) ? parsed.unlockedCars : [];
+   return {
+     ...base,
+-    ...parsed,
+     version: 3,
+-    selectedCar: validCar,
+-    customizations: parsed.customizations ?? base.customizations,
+-    records: parsed.records ?? base.records,
+-    stats: { ...base.stats, ...(parsed.stats ?? {}) },
+-    championship: parsed.championship
+-      ? {
+-          ...base.championship,
+-          ...parsed.championship,
+-          rounds:
+-            parsed.championship.rounds?.length === 5
+-              ? parsed.championship.rounds
+-              : base.championship.rounds,
+-          standings:
+-            parsed.championship.standings?.length === 4
+-              ? parsed.championship.standings
+-              : base.championship.standings,
+-        }
+-      : base.championship,
+-    audio: { ...base.audio, ...(parsed.audio ?? {}) },
+-    graphics: { ...base.graphics, ...(parsed.graphics ?? {}) },
+-    wallet: { ...base.wallet, ...(parsed.wallet ?? {}) },
+-    unlockedCars: Array.isArray(parsed.unlockedCars) && parsed.unlockedCars.length > 0
+-      ? Array.from(new Set([...STARTER_UNLOCKED_CARS, ...parsed.unlockedCars.filter((id): id is CarVariantId => id in CAR_VARIANTS)]))
+-      : [...STARTER_UNLOCKED_CARS],
+-    ownedMods: parsed.ownedMods ?? base.ownedMods,
+-    missions:
+-      Array.isArray(parsed.missions) && parsed.missions.length === 4
+-        ? parsed.missions
+-        : createDefaultMissions(),
++    selectedCar: isCarId(parsed.selectedCar) ? parsed.selectedCar : base.selectedCar,
++    selectedTrack: oneOf(parsed.selectedTrack, TRACK_IDS, base.selectedTrack),
++    selectedRaceMode: oneOf(parsed.selectedRaceMode, RACE_MODE_IDS, base.selectedRaceMode),
++    timeOfDay: oneOf(parsed.timeOfDay, ['day', 'sunset', 'night'] as const, base.timeOfDay),
++    weather: oneOf(
++      parsed.weather,
++      ['clear', 'cloudy', 'light-rain', 'heavy-rain'] as const,
++      base.weather
++    ),
++    difficulty: oneOf(parsed.difficulty, ['rookie', 'pro', 'legend'] as const, base.difficulty),
++    laps: oneOf(parsed.laps, [2, 3, 4, 5], base.laps),
++    customizations: isRecord(parsed.customizations) ? parsed.customizations : base.customizations,
++    records: mergeRecords(parsed.records),
++    stats: {
++      racesCompleted: num(stats.racesCompleted, 0),
++      wins: num(stats.wins, 0),
++      totalLaps: num(stats.totalLaps, 0),
++      totalDriftScore: num(stats.totalDriftScore, 0),
++      topSpeedKmh: num(stats.topSpeedKmh, 0),
++    },
++    championship: mergeChampionship(parsed.championship, base.championship),
++    audio: {
++      master: num(audio.master, base.audio.master, 0, 1),
++      engine: num(audio.engine, base.audio.engine, 0, 1),
++      effects: num(audio.effects, base.audio.effects, 0, 1),
++      environment: num(audio.environment, base.audio.environment, 0, 1),
++      music: num(audio.music, base.audio.music, 0, 1),
++      muted: audio.muted === true,
++    },
++    graphics: {
++      quality: oneOf(
++        graphics.quality,
++        ['low', 'medium', 'high', 'ultra', 'max'] as const,
++        base.graphics.quality
++      ),
++      cameraSensitivity: num(graphics.cameraSensitivity, 1, 0.5, 1.5),
++    },
++    wallet: {
++      coins: num(wallet.coins, base.wallet.coins),
++      diamonds: num(wallet.diamonds, base.wallet.diamonds),
++      winStreak: num(wallet.winStreak, 0),
++      totalCoinsEarned: num(wallet.totalCoinsEarned, base.wallet.totalCoinsEarned),
++      totalDiamondsEarned: num(wallet.totalDiamondsEarned, base.wallet.totalDiamondsEarned),
++      lastDailyClaimDate:
++        typeof wallet.lastDailyClaimDate === 'string' ? wallet.lastDailyClaimDate : '',
++    },
++    unlockedCars: Array.from(new Set([...STARTER_UNLOCKED_CARS, ...unlocked.filter(isCarId)])),
++    ownedMods: mergeOwnedMods(parsed.ownedMods),
++    missions: mergeMissions(parsed.missions),
+   };
+ }
+ 
++function parseStored(raw: string | null): PlayerProfile | null {
++  if (!raw) return null;
++  try {
++    const parsed: unknown = JSON.parse(raw);
++    return isRecord(parsed) ? mergeLoadedProfile(parsed as Partial<PlayerProfile>) : null;
++  } catch {
++    return null;
++  }
++}
++
+ export function loadProfile(): PlayerProfile {
+   const base = createDefaultProfile();
+   if (typeof window === 'undefined' || !window.localStorage) {
+@@ -260,20 +379,29 @@ export function loadProfile(): PlayerProfile {
+ 
+   try {
+     const raw = window.localStorage.getItem(STORAGE_KEY);
+-    if (!raw) {
+-      const legacyBest = Number(window.localStorage.getItem(LEGACY_BEST_KEY) || 0);
+-      if (Number.isFinite(legacyBest) && legacyBest > 10 && legacyBest < 600) {
+-        base.records.alpine = {
+-          bestLapSec: legacyBest,
+-          bestRaceSec: 0,
+-          bestDriftScore: 0,
+-        };
++    const stored = parseStored(raw);
++    if (stored) return stored;
++
++    if (raw) {
++      // Keep the damaged text so the next save cannot destroy the only copy of it.
++      try {
++        window.localStorage.setItem(CORRUPT_KEY, raw);
++      } catch {
++        // Storage full: still try to recover from the backup below.
+       }
+-      return base;
+     }
++    const backup = parseStored(window.localStorage.getItem(BACKUP_KEY));
++    if (backup) return backup;
+ 
+-    const parsed = JSON.parse(raw) as Partial<PlayerProfile>;
+-    return mergeLoadedProfile(parsed);
++    const legacyBest = Number(window.localStorage.getItem(LEGACY_BEST_KEY) || 0);
++    if (Number.isFinite(legacyBest) && legacyBest > 10 && legacyBest < 600) {
++      base.records.alpine = {
++        bestLapSec: legacyBest,
++        bestRaceSec: 0,
++        bestDriftScore: 0,
++      };
++    }
++    return base;
+   } catch {
+     return base;
+   }
+@@ -282,7 +410,9 @@ export function loadProfile(): PlayerProfile {
+ export function saveProfile(profile: PlayerProfile): void {
+   if (typeof window === 'undefined' || !window.localStorage) return;
+   try {
+-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
++    const json = JSON.stringify(profile);
++    window.localStorage.setItem(STORAGE_KEY, json);
++    window.localStorage.setItem(BACKUP_KEY, json);
+     const alpineLap = profile.records.alpine?.bestLapSec;
+     if (alpineLap && alpineLap > 0) {
+       window.localStorage.setItem(LEGACY_BEST_KEY, alpineLap.toFixed(3));
+@@ -313,7 +443,14 @@ export function parseProfileImport(rawJson: string): PlayerProfile | null {
+       parsed && typeof parsed === 'object' && 'profile' in parsed && parsed.profile
+         ? parsed.profile
+         : (parsed as Partial<PlayerProfile>);
+-    if (!candidate || typeof candidate !== 'object') return null;
++    // Reject unrelated JSON files instead of replacing the garage with a fresh one.
++    if (
++      !isRecord(candidate) ||
++      typeof candidate.selectedCar !== 'string' ||
++      !(isRecord(candidate.wallet) || isRecord(candidate.stats))
++    ) {
++      return null;
++    }
+     return mergeLoadedProfile(candidate);
+   } catch {
+     return null;
+-- 
+2.43.0
+
+
+From 4c4028c5f0491575f013d30fe8f28f9780e58001 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 22:28:07 +0530
+Subject: [PATCH 3/5] Add working control and performance settings
+
+- touch steering wheel as an alternative to arrow buttons
+- steering sensitivity, camera shake and vibration toggle
+- 30/60/max frame limit and render scale
+- collision haptics
+- adaptive resolution no longer treats a 30 fps cap as overload
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VRs3L9uGg7BJahmBzCgqcg
+---
+ src/game/RaceWorld.ts   |  50 +++++++++--
+ src/game/hud.ts         | 180 +++++++++++++++++++++++++++++++++++++++-
+ src/game/performance.ts |  27 +++++-
+ src/game/rules.test.ts  |  44 +++++++++-
+ src/game/rules.ts       |   5 +-
+ src/game/storage.ts     |  17 ++++
+ src/game/types.ts       |  14 ++++
+ src/index.css           |  47 +++++++++++
+ src/index.ts            |   1 +
+ 9 files changed, 368 insertions(+), 17 deletions(-)
+
+diff --git a/src/game/RaceWorld.ts b/src/game/RaceWorld.ts
+index 41cf378..0042947 100644
+--- a/src/game/RaceWorld.ts
++++ b/src/game/RaceWorld.ts
+@@ -15,7 +15,7 @@ import {
+   updateCarVisual,
+ } from './carLoader';
+ import { PooledRaceParticles } from './particles';
+-import { getNextAdaptiveRenderScale } from './performance';
++import { gateFrame, getNextAdaptiveRenderScale } from './performance';
+ import {
+   AI_PERSONALITIES,
+   applyCoinBundleExchange,
+@@ -71,6 +71,7 @@ import {
+ import { getTrackDefinition } from './tracks';
+ import {
+   AudioSettings,
++  ControlSettings,
+   BodyState,
+   CameraMode,
+   CarCustomization,
+@@ -255,6 +256,7 @@ export class RaceWorld {
+   private cinemaPass: ShaderPass | null = null;
+   private isMobileGpu = false;
+   private qualityPixelRatio = 1;
++  private nextFrameDueMs = 0;
+   private adaptiveRenderScale = 1;
+   private adaptiveFpsEma = 60;
+   private adaptiveSampleSec = 0;
+@@ -914,7 +916,7 @@ export class RaceWorld {
+                 : 2.0;
+     const targetPr = this.isSoftwareGl
+       ? 1
+-      : Math.min(window.devicePixelRatio || 1, dprCap);
++      : Math.min(window.devicePixelRatio || 1, dprCap) * this.profile.graphics.renderScale;
+     this.qualityPixelRatio = targetPr;
+     this.adaptiveRenderScale = 1;
+     this.adaptiveFpsEma = 60;
+@@ -2966,6 +2968,13 @@ export class RaceWorld {
+     this.emitHud();
+   }
+ 
++  public updateControlSettings(patch: Partial<ControlSettings>) {
++    this.profile.controls = { ...this.profile.controls, ...patch };
++    this.touchState.st = 0;
++    saveProfile(this.profile);
++    this.emitHud();
++  }
++
+   public resetChampionship() {
+     this.profile.championship = createFreshChampionship(this.profile.selectedCar);
+     this.profile.championship.active = true;
+@@ -3200,8 +3209,11 @@ export class RaceWorld {
+     const st = clamp(
+       (k['KeyA'] || k['ArrowLeft'] ? 1 : 0) -
+         (k['KeyD'] || k['ArrowRight'] ? 1 : 0) +
+-        this.touchState.st +
+-        padSteer,
++        // Analog sources scale their travel; on/off buttons only change response rate.
++        (this.profile.controls.scheme === 'wheel'
++          ? this.touchState.st * this.profile.controls.steeringSensitivity
++          : this.touchState.st) +
++        padSteer * this.profile.controls.steeringSensitivity,
+       -1,
+       1
+     );
+@@ -3603,7 +3615,15 @@ export class RaceWorld {
+       }
+ 
+       const drafting = isInSlipstream(c, this.cars);
+-      driveCar(c, u, dt, drafting, weather, track);
++      driveCar(
++        c,
++        u,
++        dt,
++        drafting,
++        weather,
++        track,
++        isPlayer ? this.profile.controls.steeringSensitivity : 1
++      );
+       const lapEvent = locateOnTrack(c, track);
+       if (lapEvent === 1) {
+         if (c.lap > 0) {
+@@ -3670,6 +3690,7 @@ export class RaceWorld {
+         if (isPlayer) {
+           this.shakeTrauma = Math.min(1, this.shakeTrauma + wallImpact * 0.035);
+           this.audio.playImpact(wallImpact);
++            this.buzz(Math.min(80, wallImpact * 6));
+         }
+       }
+ 
+@@ -3803,6 +3824,7 @@ export class RaceWorld {
+           if (i === this.playerIndex || j === this.playerIndex) {
+             this.shakeTrauma = Math.min(1, this.shakeTrauma + impact * 0.045);
+             this.audio.playImpact(impact);
++            this.buzz(Math.min(80, impact * 6));
+           }
+         }
+       }
+@@ -3860,6 +3882,10 @@ export class RaceWorld {
+     );
+   }
+ 
++  private buzz(durationMs: number) {
++    if (this.profile.controls.vibration) navigator.vibrate?.(Math.round(durationMs));
++  }
++
+   private showBanner(
+     text: string,
+     tone: 'info' | 'best' | 'boost' | 'warn',
+@@ -4071,7 +4097,8 @@ export class RaceWorld {
+     let shakeX = 0;
+     let shakeY = 0;
+     if (this.shakeTrauma > 0.005) {
+-      const mag = this.shakeTrauma * this.shakeTrauma * 0.35;
++      const mag =
++        this.shakeTrauma * this.shakeTrauma * 0.35 * this.profile.graphics.cameraShake;
+       shakeX = (Math.random() - 0.5) * mag;
+       shakeY = (Math.random() - 0.5) * mag;
+       this.shakeTrauma = Math.max(0, this.shakeTrauma - dt * 2.4);
+@@ -4233,6 +4260,7 @@ export class RaceWorld {
+       customization: getCarCustomization(this.profile, this.profile.selectedCar),
+       audio: this.profile.audio,
+       graphics: this.profile.graphics,
++      controls: this.profile.controls,
+       stats: this.profile.stats,
+       championship: this.profile.championship,
+       standings,
+@@ -4356,7 +4384,8 @@ export class RaceWorld {
+     // More headroom on thermally constrained phones; physics/UI stay at full precision.
+     const nextScale = getNextAdaptiveRenderScale(
+       this.adaptiveRenderScale,
+-      this.adaptiveFpsEma
++      this.adaptiveFpsEma,
++      this.profile.graphics.fpsLimit || 60
+     );
+ 
+     if (Math.abs(nextScale - this.adaptiveRenderScale) < 0.005) return;
+@@ -4422,6 +4451,13 @@ export class RaceWorld {
+   private frameLoop = (nowMs: number) => {
+     if (this.disposed) return;
+ 
++    const gate = gateFrame(nowMs, this.nextFrameDueMs, this.profile.graphics.fpsLimit);
++    this.nextFrameDueMs = gate.nextDueMs;
++    if (!gate.render && !this.isSoftwareGl) {
++      this.rafId = requestAnimationFrame(this.frameLoop);
++      return;
++    }
++
+     const rawDt = (nowMs - this.prevMs) / 1000;
+     this.updateAdaptiveResolution(rawDt);
+     const dt = clampDt(rawDt);
+diff --git a/src/game/hud.ts b/src/game/hud.ts
+index 8e4de2b..55fcda3 100644
+--- a/src/game/hud.ts
++++ b/src/game/hud.ts
+@@ -18,9 +18,11 @@ import {
+   CarCustomization,
+   CarVariantId,
+   CoinBundle,
++  ControlSettings,
+   Difficulty,
+   EngineStage,
+   ExhaustStyle,
++  FpsLimit,
+   GarageCamAngle,
+   GraphicsSettings,
+   HeadlightTint,
+@@ -32,6 +34,7 @@ import {
+   SpoilerStyle,
+   StanceStyle,
+   TimeOfDay,
++  TouchScheme,
+   TrackId,
+   TurnSeverity,
+   WeatherType,
+@@ -60,6 +63,7 @@ export interface HudCallbacks {
+   onImportSave: (json: string) => boolean;
+   onUpdateAudio: (patch: Partial<AudioSettings>) => void;
+   onUpdateGraphics: (patch: Partial<GraphicsSettings>) => void;
++  onUpdateControls: (patch: Partial<ControlSettings>) => void;
+   onResetChampionship: () => void;
+   onAdvanceChampionship: () => void;
+   onStartRace: () => void;
+@@ -294,6 +298,8 @@ export class RaceHud {
+   private prevCustomSig = '';
+   private prevAudioSig = '';
+   private prevGraphicsSig = '';
++  private prevControlsSig = '';
++  private resetSteerWheel: () => void = () => undefined;
+   private prevChampSig = '';
+   private prevStatsSig = '';
+   private prevWalletSig = '';
+@@ -684,6 +690,58 @@ export class RaceHud {
+                 </div>
+               </div>
+ 
++              <div class="settings-row-2">
++                <div class="settings-block">
++                  <span class="group-label">Frame Rate Limit</span>
++                  <div class="seg-group">
++                    <button type="button" class="seg-btn" data-fps="30">30</button>
++                    <button type="button" class="seg-btn" data-fps="60">60</button>
++                    <button type="button" class="seg-btn active" data-fps="0">Max</button>
++                  </div>
++                </div>
++                <div class="settings-block">
++                  <label class="group-label" for="rng-render-scale">Render Scale</label>
++                  <div class="slider-inline">
++                    <input type="range" id="rng-render-scale" min="70" max="100" step="5" value="100" />
++                    <span class="mono slider-val" id="val-render-scale">100%</span>
++                  </div>
++                </div>
++              </div>
++
++              <div class="settings-row-2">
++                <div class="settings-block">
++                  <span class="group-label">Steering Control</span>
++                  <div class="seg-group">
++                    <button type="button" class="seg-btn active" data-scheme="buttons">Buttons</button>
++                    <button type="button" class="seg-btn" data-scheme="wheel">Wheel</button>
++                  </div>
++                </div>
++                <div class="settings-block">
++                  <label class="group-label" for="rng-steer-sens">Steering Sensitivity</label>
++                  <div class="slider-inline">
++                    <input type="range" id="rng-steer-sens" min="50" max="150" step="5" value="100" />
++                    <span class="mono slider-val" id="val-steer-sens">1.00x</span>
++                  </div>
++                </div>
++              </div>
++
++              <div class="settings-row-2">
++                <div class="settings-block">
++                  <span class="group-label">Vibration</span>
++                  <div class="seg-group">
++                    <button type="button" class="seg-btn active" data-vibration="on">On</button>
++                    <button type="button" class="seg-btn" data-vibration="off">Off</button>
++                  </div>
++                </div>
++                <div class="settings-block">
++                  <label class="group-label" for="rng-cam-shake">Camera Shake</label>
++                  <div class="slider-inline">
++                    <input type="range" id="rng-cam-shake" min="0" max="100" step="10" value="100" />
++                    <span class="mono slider-val" id="val-cam-shake">100%</span>
++                  </div>
++                </div>
++              </div>
++
+               <div class="settings-block">
+                 <span class="group-label">Career Telemetry</span>
+                 <div class="career-grid">
+@@ -808,6 +866,14 @@ export class RaceHud {
+           <div class="touch-pad steer-pad" id="touch-controls">
+             <button type="button" class="t-btn steer-btn" data-t="left" aria-label="Steer left">&larr;</button>
+             <button type="button" class="t-btn steer-btn" data-t="right" aria-label="Steer right">&rarr;</button>
++            <div class="steer-wheel" id="steer-wheel" role="slider" aria-label="Steering wheel" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
++              <svg viewBox="0 0 100 100" aria-hidden="true">
++                <circle cx="50" cy="50" r="43" />
++                <path d="M9 50H36M64 50H91M50 64V91" />
++                <circle class="hub" cx="50" cy="50" r="14" />
++                <path class="marker" d="M50 3V14" />
++              </svg>
++            </div>
+           </div>
+           <div class="pedal-deck">
+             <div class="pedal-aux-col">
+@@ -1419,6 +1485,36 @@ export class RaceHud {
+       this.cb.onUpdateGraphics({ cameraSensitivity: v });
+     });
+ 
++    this.root.querySelectorAll<HTMLButtonElement>('[data-fps]').forEach((btn) => {
++      const fpsLimit = Number(btn.dataset.fps) as FpsLimit;
++      btn.addEventListener('click', () => this.cb.onUpdateGraphics({ fpsLimit }));
++    });
++    this.root.querySelectorAll<HTMLButtonElement>('[data-scheme]').forEach((btn) => {
++      const scheme = btn.dataset.scheme as TouchScheme;
++      btn.addEventListener('click', () => this.cb.onUpdateControls({ scheme }));
++    });
++    this.root.querySelectorAll<HTMLButtonElement>('[data-vibration]').forEach((btn) => {
++      btn.addEventListener('click', () =>
++        this.cb.onUpdateControls({ vibration: btn.dataset.vibration === 'on' })
++      );
++    });
++    const bindSlider = (id: string, apply: (value: number) => void) => {
++      const el = this.root.querySelector<HTMLInputElement>(`#${id}`)!;
++      el.addEventListener('input', () => apply(Number(el.value) / 100));
++    };
++    // Render scale reallocates GPU buffers, so apply it when the drag ends.
++    const scaleSlider = this.root.querySelector<HTMLInputElement>('#rng-render-scale')!;
++    scaleSlider.addEventListener('input', () => {
++      this.root.querySelector('#val-render-scale')!.textContent = `${scaleSlider.value}%`;
++    });
++    scaleSlider.addEventListener('change', () =>
++      this.cb.onUpdateGraphics({ renderScale: Number(scaleSlider.value) / 100 })
++    );
++    bindSlider('rng-cam-shake', (cameraShake) => this.cb.onUpdateGraphics({ cameraShake }));
++    bindSlider('rng-steer-sens', (steeringSensitivity) =>
++      this.cb.onUpdateControls({ steeringSensitivity })
++    );
++
+     // Global Actions & Store Modal
+     this.startBtnEl.addEventListener('click', () => this.cb.onStartRace());
+     this.openStoreBtn.addEventListener('click', () => this.openStoreModal());
+@@ -1521,7 +1617,7 @@ export class RaceHud {
+         }
+         set.add(e.pointerId);
+         el.classList.add('pressed');
+-        if (navigator.vibrate) navigator.vibrate(10);
++        this.buzz(10);
+         syncSteer();
+       };
+       const onUp = (e: PointerEvent) => {
+@@ -1552,7 +1648,7 @@ export class RaceHud {
+         }
+         activeIds.add(e.pointerId);
+         el.classList.add('pressed');
+-        if (navigator.vibrate) navigator.vibrate(10);
++        this.buzz(10);
+         this.cb.onTouchControl(key, 1);
+       };
+       const onUp = (e: PointerEvent) => {
+@@ -1591,7 +1687,7 @@ export class RaceHud {
+         }
+         activeIds.add(e.pointerId);
+         el.classList.add('pressed');
+-        if (navigator.vibrate) navigator.vibrate(10);
++        this.buzz(10);
+         this.cb.onTouchControl('th', calcThrottle(e.clientY));
+       };
+       const onMove = (e: PointerEvent) => {
+@@ -1615,6 +1711,51 @@ export class RaceHud {
+       el.addEventListener('contextmenu', (e) => e.preventDefault());
+     };
+ 
++    const bindSteerWheel = () => {
++      const el = this.root.querySelector<HTMLElement>('#steer-wheel')!;
++      let pointer: number | null = null;
++      let originX = 0;
++      // Positive steering is to the left, matching the arrow buttons.
++      const apply = (value: number) => {
++        el.style.setProperty('--wheel-angle', `${Math.round(-value * 110)}deg`);
++        el.setAttribute('aria-valuenow', String(Math.round(-value * 100)));
++        this.cb.onTouchControl('st', value);
++      };
++      const release = () => {
++        if (pointer === null) return;
++        pointer = null;
++        el.classList.remove('pressed');
++        apply(0);
++      };
++      el.addEventListener('pointerdown', (e) => {
++        e.preventDefault();
++        if (pointer !== null) return;
++        pointer = e.pointerId;
++        originX = e.clientX;
++        try {
++          el.setPointerCapture(e.pointerId);
++        } catch {
++          // Ignore capture errors
++        }
++        el.classList.add('pressed');
++        this.buzz(10);
++      });
++      el.addEventListener('pointermove', (e) => {
++        if (e.pointerId !== pointer) return;
++        e.preventDefault();
++        const travel = Math.max(1, el.getBoundingClientRect().width * 0.45);
++        apply(Math.max(-1, Math.min(1, (originX - e.clientX) / travel)));
++      });
++      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
++        el.addEventListener(type, (e) => {
++          if (e.pointerId === pointer) release();
++        });
++      }
++      el.addEventListener('contextmenu', (e) => e.preventDefault());
++      this.resetSteerWheel = release;
++    };
++
++    bindSteerWheel();
+     bindSteerTouch('left');
+     bindSteerTouch('right');
+     bindAnalogAccelerator();
+@@ -1623,6 +1764,10 @@ export class RaceHud {
+     bindPedalTouch('nitro', 'nt');
+   }
+ 
++  private buzz(durationMs: number) {
++    if (this.lastSnap?.controls.vibration !== false) navigator.vibrate?.(durationMs);
++  }
++
+   private selectGarageCam(angle: GarageCamAngle) {
+     this.garageCamButtons.forEach((btn, key) => {
+       btn.classList.toggle('active', key === angle);
+@@ -1670,6 +1815,7 @@ export class RaceHud {
+         this.root
+           .querySelectorAll<HTMLElement>('.t-btn.pressed, .racing-pedal.pressed, .racing-pedal.is-active')
+           .forEach((el) => el.classList.remove('pressed', 'is-active'));
++        this.resetSteerWheel();
+       }
+       this.titleEl.classList.toggle('hidden', snap.mode !== 'menu');
+       this.loadingEl.classList.toggle('hidden', snap.mode !== 'loading');
+@@ -1983,7 +2129,7 @@ export class RaceHud {
+     }
+ 
+     const g = snap.graphics;
+-    const gSig = `${g.quality}|${g.cameraSensitivity}`;
++    const gSig = `${g.quality}|${g.cameraSensitivity}|${g.renderScale}|${g.fpsLimit}|${g.cameraShake}`;
+     if (gSig !== this.prevGraphicsSig) {
+       this.prevGraphicsSig = gSig;
+       this.qualityButtons.forEach((btn, q) => btn.classList.toggle('active', q === g.quality));
+@@ -1993,6 +2139,19 @@ export class RaceHud {
+       this.maxDescEl.classList.toggle('hidden', !isMax);
+       this.camSensSlider.value = String(Math.round(g.cameraSensitivity * 100));
+       this.camSensValEl.textContent = `${g.cameraSensitivity.toFixed(1)}x`;
++      this.syncChoice('fps', String(g.fpsLimit));
++      this.syncSlider('rng-render-scale', 'val-render-scale', g.renderScale, '%');
++      this.syncSlider('rng-cam-shake', 'val-cam-shake', g.cameraShake, '%');
++    }
++
++    const ctl = snap.controls;
++    const ctlSig = `${ctl.steeringSensitivity}|${ctl.vibration}|${ctl.scheme}`;
++    if (ctlSig !== this.prevControlsSig) {
++      this.prevControlsSig = ctlSig;
++      this.syncChoice('scheme', ctl.scheme);
++      this.syncChoice('vibration', ctl.vibration ? 'on' : 'off');
++      this.syncSlider('rng-steer-sens', 'val-steer-sens', ctl.steeringSensitivity, 'x');
++      this.root.querySelector('#touch-controls')!.classList.toggle('use-wheel', ctl.scheme === 'wheel');
+     }
+ 
+     // Career stats sync
+@@ -2170,6 +2329,19 @@ export class RaceHud {
+     }
+   }
+ 
++  private syncChoice(name: string, value: string) {
++    this.root.querySelectorAll<HTMLButtonElement>(`[data-${name}]`).forEach((btn) => {
++      btn.classList.toggle('active', btn.getAttribute(`data-${name}`) === value);
++    });
++  }
++
++  private syncSlider(sliderId: string, labelId: string, value: number, unit: '%' | 'x') {
++    const pct = Math.round(value * 100);
++    this.root.querySelector<HTMLInputElement>(`#${sliderId}`)!.value = String(pct);
++    this.root.querySelector(`#${labelId}`)!.textContent =
++      unit === '%' ? `${pct}%` : `${value.toFixed(2)}x`;
++  }
++
+   private renderResults(snap: HudSnapshot) {
+     this.resultHeadlineEl.textContent = snap.resultHeadline;
+     this.resultMetaEl.textContent = snap.resultSubline;
+diff --git a/src/game/performance.ts b/src/game/performance.ts
+index 709ae24..693abca 100644
+--- a/src/game/performance.ts
++++ b/src/game/performance.ts
+@@ -1,7 +1,28 @@
+-export function getNextAdaptiveRenderScale(currentScale: number, fps: number): number {
++export function getNextAdaptiveRenderScale(
++  currentScale: number,
++  fps: number,
++  targetFps = 60
++): number {
+   const scale = Math.max(0.66, Math.min(1, currentScale));
+   if (!Number.isFinite(fps)) return scale;
+-  if (fps < 43) return Math.max(0.66, Math.round((scale - 0.08) * 100) / 100);
+-  if (fps > 56) return Math.min(1, Math.round((scale + 0.04) * 100) / 100);
++  if (fps < (43 * targetFps) / 60) return Math.max(0.66, Math.round((scale - 0.08) * 100) / 100);
++  if (fps > (56 * targetFps) / 60) return Math.min(1, Math.round((scale + 0.04) * 100) / 100);
+   return scale;
+ }
++
++/**
++ * Frame limiter for requestAnimationFrame loops. Tracks a deadline instead of the
++ * last frame time so 90 Hz and 120 Hz screens still average the requested rate.
++ */
++export function gateFrame(
++  nowMs: number,
++  nextDueMs: number,
++  fpsLimit: number
++): { render: boolean; nextDueMs: number } {
++  if (!fpsLimit) return { render: true, nextDueMs: nowMs };
++  const interval = 1000 / fpsLimit;
++  if (nowMs < nextDueMs - 1) return { render: false, nextDueMs };
++  // After a stall (tab hidden, loading) restart the schedule rather than bursting.
++  const due = nowMs - nextDueMs > interval ? nowMs : nextDueMs;
++  return { render: true, nextDueMs: due + interval };
++}
+diff --git a/src/game/rules.test.ts b/src/game/rules.test.ts
+index 8bbff44..ae4b5a1 100644
+--- a/src/game/rules.test.ts
++++ b/src/game/rules.test.ts
+@@ -49,7 +49,7 @@ import {
+   serializeProfileExport,
+ } from './storage';
+ import { TRACK_DEFINITIONS, TRACK_IDS } from './tracks';
+-import { getNextAdaptiveRenderScale } from './performance';
++import { gateFrame, getNextAdaptiveRenderScale } from './performance';
+ 
+ test('track spline forms a continuous closed circuit with unit normals', () => {
+   assert.ok(TRACK.N > 400);
+@@ -553,3 +553,45 @@ test('imported values are sanitized before they reach the game or the DOM', () =
+   assert.equal(safe.missions.length, 4);
+   assert.equal(safe.missions[0].progress, 1);
+ });
++
++test('frame limiter averages the requested rate on high refresh screens', () => {
++  for (const [hz, limit] of [[60, 30], [90, 60], [120, 60], [120, 30]]) {
++    let due = 0;
++    let rendered = 0;
++    for (let frame = 0; frame < hz * 10; frame++) {
++      const gate = gateFrame((frame * 1000) / hz, due, limit);
++      due = gate.nextDueMs;
++      if (gate.render) rendered++;
++    }
++    assert.ok(Math.abs(rendered / 10 - limit) <= 1, `${hz}Hz capped at ${limit}: ${rendered / 10}`);
++  }
++  assert.equal(gateFrame(5, 1000, 0).render, true, 'no limit renders every frame');
++});
++
++test('a 30 fps cap is not mistaken for an overloaded device', () => {
++  assert.equal(getNextAdaptiveRenderScale(0.9, 30, 30), 0.94);
++  assert.equal(getNextAdaptiveRenderScale(1, 18, 30), 0.92);
++});
++
++test('steering sensitivity changes how fast the player car turns in', () => {
++  const steerAfter = (response: number) => {
++    const car = createCarState('sup', 'Test');
++    placeCar(car, 0, 0);
++    driveCar(car, { st: 1, th: 0, br: 0, hb: 0, nt: 0 }, 1 / 60, false, 'clear', TRACK, response);
++    return car.steer;
++  };
++  assert.ok(steerAfter(1.5) > steerAfter(1));
++  assert.ok(steerAfter(1) > steerAfter(0.5));
++});
++
++test('control and performance settings load with safe defaults from old saves', () => {
++  const legacy = createDefaultProfile() as unknown as Record<string, any>;
++  delete legacy.controls;
++  legacy.graphics = { quality: 'low', cameraSensitivity: 1.2 };
++  const loaded = parseProfileImport(JSON.stringify(legacy));
++  assert.ok(loaded);
++  assert.equal(loaded.graphics.quality, 'low');
++  assert.equal(loaded.graphics.renderScale, 1);
++  assert.equal(loaded.graphics.fpsLimit, 0);
++  assert.deepEqual(loaded.controls, { steeringSensitivity: 1, vibration: true, scheme: 'buttons' });
++});
+diff --git a/src/game/rules.ts b/src/game/rules.ts
+index e88240e..19aba4b 100644
+--- a/src/game/rules.ts
++++ b/src/game/rules.ts
+@@ -1122,7 +1122,8 @@ export function driveCar(
+   dt: number,
+   inSlipstream = false,
+   weather: WeatherType = 'clear',
+-  track: TrackData = TRACK
++  track: TrackData = TRACK,
++  steerResponse = 1
+ ) {
+   const k = c.c;
+   const wx = getWeatherPhysics(weather);
+@@ -1149,7 +1150,7 @@ export function driveCar(
+   const reversingSteer = u.st !== 0 && Math.sign(u.st) !== Math.sign(c.steer);
+   const releasingSteer = u.st === 0 && Math.abs(c.steer) > 0.01;
+   const steerRate =
+-    (reversingSteer ? 18.5 : releasingSteer ? 16.0 : 13.8) * steerSpeedDamp;
++    (reversingSteer ? 18.5 : releasingSteer ? 16.0 : 13.8) * steerSpeedDamp * steerResponse;
+   c.steer += (u.st - c.steer) * Math.min(1, dt * steerRate);
+ 
+   c.off = Math.abs(c.lat) > track.halfWidth + 1.5 ? 1 : 0;
+diff --git a/src/game/storage.ts b/src/game/storage.ts
+index ef90a9d..4cf2880 100644
+--- a/src/game/storage.ts
++++ b/src/game/storage.ts
+@@ -176,6 +176,14 @@ export function createDefaultProfile(): PlayerProfile {
+     graphics: {
+       quality: detectDefaultQuality(),
+       cameraSensitivity: 1.0,
++      renderScale: 1,
++      fpsLimit: 0,
++      cameraShake: 1,
++    },
++    controls: {
++      steeringSensitivity: 1,
++      vibration: true,
++      scheme: 'buttons',
+     },
+     wallet: {
+       coins: 6500,
+@@ -305,6 +313,7 @@ export function mergeLoadedProfile(parsed: Partial<PlayerProfile>): PlayerProfil
+   const stats: Record<string, unknown> = isRecord(parsed.stats) ? parsed.stats : {};
+   const audio: Record<string, unknown> = isRecord(parsed.audio) ? parsed.audio : {};
+   const graphics: Record<string, unknown> = isRecord(parsed.graphics) ? parsed.graphics : {};
++  const controls: Record<string, unknown> = isRecord(parsed.controls) ? parsed.controls : {};
+   const unlocked: unknown[] = Array.isArray(parsed.unlockedCars) ? parsed.unlockedCars : [];
+   return {
+     ...base,
+@@ -345,6 +354,14 @@ export function mergeLoadedProfile(parsed: Partial<PlayerProfile>): PlayerProfil
+         base.graphics.quality
+       ),
+       cameraSensitivity: num(graphics.cameraSensitivity, 1, 0.5, 1.5),
++      renderScale: num(graphics.renderScale, 1, 0.7, 1),
++      fpsLimit: oneOf(graphics.fpsLimit, [0, 30, 60] as const, 0),
++      cameraShake: num(graphics.cameraShake, 1, 0, 1),
++    },
++    controls: {
++      steeringSensitivity: num(controls.steeringSensitivity, 1, 0.5, 1.5),
++      vibration: controls.vibration !== false,
++      scheme: oneOf(controls.scheme, ['buttons', 'wheel'] as const, 'buttons'),
+     },
+     wallet: {
+       coins: num(wallet.coins, base.wallet.coins),
+diff --git a/src/game/types.ts b/src/game/types.ts
+index a373711..1f1fee1 100644
+--- a/src/game/types.ts
++++ b/src/game/types.ts
+@@ -92,6 +92,18 @@ export interface AudioSettings {
+ export interface GraphicsSettings {
+   quality: QualityPreset;
+   cameraSensitivity: number; // 0.5..1.5
++  renderScale: number; // 0.7..1
++  fpsLimit: FpsLimit;
++  cameraShake: number; // 0..1
++}
++
++export type FpsLimit = 0 | 30 | 60; // 0 = display refresh rate
++export type TouchScheme = 'buttons' | 'wheel';
++
++export interface ControlSettings {
++  steeringSensitivity: number; // 0.5..1.5
++  vibration: boolean;
++  scheme: TouchScheme;
+ }
+ 
+ export interface TrackRecord {
+@@ -184,6 +196,7 @@ export interface PlayerProfile {
+   championship: ChampionshipState;
+   audio: AudioSettings;
+   graphics: GraphicsSettings;
++  controls: ControlSettings;
+   wallet: WalletState;
+   unlockedCars: CarVariantId[];
+   ownedMods: Partial<Record<CarVariantId, string[]>>;
+@@ -361,6 +374,7 @@ export interface HudSnapshot {
+   customization: CarCustomization;
+   audio: AudioSettings;
+   graphics: GraphicsSettings;
++  controls: ControlSettings;
+   stats: CareerStats;
+   championship: ChampionshipState;
+   standings: Array<{
+diff --git a/src/index.css b/src/index.css
+index dfb1fbe..6d6ca54 100644
+--- a/src/index.css
++++ b/src/index.css
+@@ -2096,6 +2096,49 @@ input[type='range'] {
+   display: none;
+ }
+ 
++.steer-wheel {
++  display: none;
++  width: 132px;
++  height: 132px;
++  border-radius: 50%;
++  touch-action: none;
++  cursor: grab;
++  background: radial-gradient(circle, rgba(11, 15, 23, 0.35) 40%, rgba(11, 15, 23, 0.8) 100%);
++}
++
++.steer-wheel svg {
++  width: 100%;
++  height: 100%;
++  transform: rotate(var(--wheel-angle, 0deg));
++  fill: none;
++  stroke: rgba(244, 247, 251, 0.85);
++  stroke-width: 8;
++  stroke-linecap: round;
++  pointer-events: none;
++}
++
++.steer-wheel .hub {
++  fill: var(--bg-card);
++  stroke-width: 3;
++}
++
++.steer-wheel .marker {
++  stroke: var(--accent-orange);
++  stroke-width: 9;
++}
++
++.steer-wheel.pressed svg circle {
++  stroke: var(--accent-cyan);
++}
++
++.steer-pad.use-wheel .steer-btn {
++  display: none;
++}
++
++.steer-pad.use-wheel .steer-wheel {
++  display: block;
++}
++
+ .pedal-deck {
+   margin-left: auto;
+   display: flex;
+@@ -2597,6 +2640,10 @@ html.touch-force-off .pedal-aux-col {
+     height: 82px;
+     font-size: 2rem;
+   }
++  .steer-wheel {
++    width: 118px;
++    height: 118px;
++  }
+   .t-btn {
+     width: 58px;
+     height: 48px;
+diff --git a/src/index.ts b/src/index.ts
+index 0e39a26..f51c48c 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -81,6 +81,7 @@ const hud = new RaceHud(hudRoot, {
+   onImportSave: (json) => world?.importProfileBackup(json) ?? false,
+   onUpdateAudio: (patch) => world?.updateAudioSettings(patch),
+   onUpdateGraphics: (patch) => world?.updateGraphicsSettings(patch),
++  onUpdateControls: (patch) => world?.updateControlSettings(patch),
+   onResetChampionship: () => world?.resetChampionship(),
+   onAdvanceChampionship: () => world?.advanceChampionshipRound(),
+   onStartRace: () => world?.startRace(),
+-- 
+2.43.0
+
+
+From 146b713594b134924c7ff1fecf8735e684e98f16 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 22:28:23 +0530
+Subject: [PATCH 4/5] Add 12 achievements with progress and unlock notices
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VRs3L9uGg7BJahmBzCgqcg
+---
+ src/game/RaceWorld.ts    |  8 +++++++
+ src/game/achievements.ts | 50 ++++++++++++++++++++++++++++++++++++++++
+ src/game/hud.ts          | 36 +++++++++++++++++++++++++++++
+ src/game/rules.test.ts   | 16 +++++++++++++
+ src/game/types.ts        |  2 ++
+ src/index.css            | 23 ++++++++++++++++++
+ 6 files changed, 135 insertions(+)
+ create mode 100644 src/game/achievements.ts
+
+diff --git a/src/game/RaceWorld.ts b/src/game/RaceWorld.ts
+index 0042947..acde323 100644
+--- a/src/game/RaceWorld.ts
++++ b/src/game/RaceWorld.ts
+@@ -15,6 +15,7 @@ import {
+   updateCarVisual,
+ } from './carLoader';
+ import { PooledRaceParticles } from './particles';
++import { getAchievements, newlyUnlocked } from './achievements';
+ import { gateFrame, getNextAdaptiveRenderScale } from './performance';
+ import {
+   AI_PERSONALITIES,
+@@ -257,6 +258,7 @@ export class RaceWorld {
+   private isMobileGpu = false;
+   private qualityPixelRatio = 1;
+   private nextFrameDueMs = 0;
++  private newAchievements: string[] = [];
+   private adaptiveRenderScale = 1;
+   private adaptiveFpsEma = 60;
+   private adaptiveSampleSec = 0;
+@@ -3286,6 +3288,9 @@ export class RaceWorld {
+ 
+     if (!pCar.fin) pCar.fin = this.raceTimeSec;
+ 
++    // Snapshot before this race changes anything, to announce new achievements.
++    const achievementsBefore = getAchievements(this.profile);
++
+     // Update career stats & track records
+     this.profile.stats.racesCompleted += 1;
+     if (
+@@ -3363,6 +3368,7 @@ export class RaceWorld {
+       }
+     }
+ 
++    this.newAchievements = newlyUnlocked(achievementsBefore, getAchievements(this.profile));
+     saveProfile(this.profile);
+ 
+     // Headlines per mode
+@@ -4278,6 +4284,8 @@ export class RaceWorld {
+       canClaimDaily: this.profile.wallet.lastDailyClaimDate !== this.getTodayIso(),
+       raceCoinsCollected: this.raceCoinsCollected,
+       lastReward: this.lastReward,
++      achievements: getAchievements(this.profile),
++      newAchievements: this.newAchievements,
+       activeChunkCount: this.activeChunkCount,
+     });
+   }
+diff --git a/src/game/achievements.ts b/src/game/achievements.ts
+new file mode 100644
+index 0000000..ea10f67
+--- /dev/null
++++ b/src/game/achievements.ts
+@@ -0,0 +1,50 @@
++import { CAR_IDS } from './rules';
++import { TRACK_IDS } from './tracks';
++import { PlayerProfile } from './types';
++
++export interface Achievement {
++  id: string;
++  title: string;
++  description: string;
++  progress: number;
++  target: number;
++  unlocked: boolean;
++}
++
++interface AchievementRule {
++  id: string;
++  title: string;
++  description: string;
++  target: number;
++  measure: (profile: PlayerProfile) => number;
++}
++
++// Every measure only ever grows, so unlock state is derived from the save
++// itself and needs no extra storage or migration.
++const RULES: AchievementRule[] = [
++  { id: 'first-race', title: 'Lights Out', description: 'Finish your first race', target: 1, measure: (p) => p.stats.racesCompleted },
++  { id: 'veteran', title: 'Paddock Veteran', description: 'Finish 25 races', target: 25, measure: (p) => p.stats.racesCompleted },
++  { id: 'first-win', title: 'Top Step', description: 'Win a race', target: 1, measure: (p) => p.stats.wins },
++  { id: 'ten-wins', title: 'Serial Winner', description: 'Win 10 races', target: 10, measure: (p) => p.stats.wins },
++  { id: 'hundred-laps', title: 'Century', description: 'Complete 100 laps', target: 100, measure: (p) => p.stats.totalLaps },
++  { id: 'speed-300', title: '300 Club', description: 'Reach 300 km/h', target: 300, measure: (p) => p.stats.topSpeedKmh },
++  { id: 'drift-10k', title: 'Sideways', description: 'Score 10,000 drift points in total', target: 10000, measure: (p) => p.stats.totalDriftScore },
++  { id: 'drift-100k', title: 'Smoke Machine', description: 'Score 100,000 drift points in total', target: 100000, measure: (p) => p.stats.totalDriftScore },
++  { id: 'globetrotter', title: 'Globetrotter', description: 'Set a lap time on every circuit', target: TRACK_IDS.length, measure: (p) => TRACK_IDS.filter((id) => (p.records[id]?.bestLapSec ?? 0) > 0).length },
++  { id: 'collector', title: 'Collector', description: 'Own 10 cars', target: 10, measure: (p) => p.unlockedCars.length },
++  { id: 'full-garage', title: 'Full Garage', description: 'Own every car', target: CAR_IDS.length, measure: (p) => p.unlockedCars.length },
++  { id: 'high-roller', title: 'High Roller', description: 'Earn 50,000 coins', target: 50000, measure: (p) => p.wallet.totalCoinsEarned },
++];
++
++export function getAchievements(profile: PlayerProfile): Achievement[] {
++  return RULES.map(({ id, title, description, target, measure }) => {
++    const progress = Math.min(target, Math.floor(measure(profile)));
++    return { id, title, description, target, progress, unlocked: progress >= target };
++  });
++}
++
++/** Titles that are unlocked in `after` but were not in `before`. */
++export function newlyUnlocked(before: Achievement[], after: Achievement[]): string[] {
++  const had = new Set(before.filter((a) => a.unlocked).map((a) => a.id));
++  return after.filter((a) => a.unlocked && !had.has(a.id)).map((a) => a.title);
++}
+diff --git a/src/game/hud.ts b/src/game/hud.ts
+index 55fcda3..ad15a5f 100644
+--- a/src/game/hud.ts
++++ b/src/game/hud.ts
+@@ -299,6 +299,7 @@ export class RaceHud {
+   private prevAudioSig = '';
+   private prevGraphicsSig = '';
+   private prevControlsSig = '';
++  private prevAchievementSig = '';
+   private resetSteerWheel: () => void = () => undefined;
+   private prevChampSig = '';
+   private prevStatsSig = '';
+@@ -742,6 +743,11 @@ export class RaceHud {
+                 </div>
+               </div>
+ 
++              <div class="settings-block">
++                <span class="group-label">Achievements <span class="mono" id="achievement-count"></span></span>
++                <div class="achievement-grid" id="achievement-grid"></div>
++              </div>
++
+               <div class="settings-block">
+                 <span class="group-label">Career Telemetry</span>
+                 <div class="career-grid">
+@@ -2154,6 +2160,26 @@ export class RaceHud {
+       this.root.querySelector('#touch-controls')!.classList.toggle('use-wheel', ctl.scheme === 'wheel');
+     }
+ 
++    const achievementSig = snap.achievements.map((a) => a.progress).join('|');
++    if (achievementSig !== this.prevAchievementSig) {
++      this.prevAchievementSig = achievementSig;
++      const done = snap.achievements.filter((a) => a.unlocked).length;
++      this.root.querySelector('#achievement-count')!.textContent =
++        `${done}/${snap.achievements.length}`;
++      this.root.querySelector('#achievement-grid')!.innerHTML = snap.achievements
++        .map(
++          (a) => `
++            <div class="achievement ${a.unlocked ? 'is-unlocked' : ''}">
++              <strong>${a.unlocked ? '★' : '☆'} ${a.title}</strong>
++              <span>${a.description}</span>
++              <div class="achievement-bar"><i style="width:${Math.round((a.progress / a.target) * 100)}%"></i></div>
++              <span class="mono">${a.progress.toLocaleString()} / ${a.target.toLocaleString()}</span>
++            </div>
++          `
++        )
++        .join('');
++    }
++
+     // Career stats sync
+     const st = snap.stats;
+     const stSig = `${st.racesCompleted}|${st.wins}|${st.totalLaps}|${st.totalDriftScore}|${st.topSpeedKmh}`;
+@@ -2377,6 +2403,16 @@ export class RaceHud {
+       this.resultRewardBoxEl.classList.add('hidden');
+     }
+ 
++    if (snap.newAchievements.length > 0) {
++      this.resultRewardBoxEl.classList.remove('hidden');
++      this.resultRewardBoxEl.insertAdjacentHTML(
++        'beforeend',
++        snap.newAchievements
++          .map((title) => `<div class="achievement-unlock">★ Achievement unlocked: ${title}</div>`)
++          .join('')
++      );
++    }
++
+     this.resultRowsEl.innerHTML = snap.standings
+       .map((s, idx) => {
+         const timeStr = s.eliminated
+diff --git a/src/game/rules.test.ts b/src/game/rules.test.ts
+index ae4b5a1..a56e82a 100644
+--- a/src/game/rules.test.ts
++++ b/src/game/rules.test.ts
+@@ -49,6 +49,7 @@ import {
+   serializeProfileExport,
+ } from './storage';
+ import { TRACK_DEFINITIONS, TRACK_IDS } from './tracks';
++import { getAchievements, newlyUnlocked } from './achievements';
+ import { gateFrame, getNextAdaptiveRenderScale } from './performance';
+ 
+ test('track spline forms a continuous closed circuit with unit normals', () => {
+@@ -595,3 +596,18 @@ test('control and performance settings load with safe defaults from old saves',
+   assert.equal(loaded.graphics.fpsLimit, 0);
+   assert.deepEqual(loaded.controls, { steeringSensitivity: 1, vibration: true, scheme: 'buttons' });
+ });
++
++test('achievements derive from the save and report only new unlocks', () => {
++  const profile = createDefaultProfile();
++  const before = getAchievements(profile);
++  assert.equal(before.length, 12);
++  assert.ok(before.every((a) => !a.unlocked && a.progress >= 0 && a.progress <= a.target));
++
++  profile.stats.racesCompleted = 1;
++  profile.stats.wins = 1;
++  profile.stats.topSpeedKmh = 412;
++  const after = getAchievements(profile);
++  assert.deepEqual(newlyUnlocked(before, after), ['Lights Out', 'Top Step', '300 Club']);
++  assert.deepEqual(newlyUnlocked(after, after), []);
++  assert.equal(after.find((a) => a.id === 'speed-300')?.progress, 300);
++});
+diff --git a/src/game/types.ts b/src/game/types.ts
+index 1f1fee1..d3f44b8 100644
+--- a/src/game/types.ts
++++ b/src/game/types.ts
+@@ -401,5 +401,7 @@ export interface HudSnapshot {
+   canClaimDaily: boolean;
+   raceCoinsCollected: number;
+   lastReward: RaceRewardSummary | null;
++  achievements: import('./achievements').Achievement[];
++  newAchievements: string[];
+   activeChunkCount: number;
+ }
+diff --git a/src/index.css b/src/index.css
+index 6d6ca54..9cb2f23 100644
+--- a/src/index.css
++++ b/src/index.css
+@@ -2862,3 +2862,26 @@ html.touch-force-off .pedal-aux-col {
+ 
+ .boot-splash-retry { margin-top: 8px; padding: 10px 24px; border: 1px solid rgba(103, 194, 255, .7); border-radius: 999px; color: #e9f7ff; background: rgba(38, 128, 190, .2); font: 800 11px Inter, system-ui, sans-serif; letter-spacing: .16em; cursor: pointer; }
+ .boot-splash-retry:active { transform: scale(.97); }
++
++.achievement-grid {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: 6px;
++}
++.achievement {
++  display: flex;
++  flex-direction: column;
++  gap: 3px;
++  padding: 8px 10px;
++  border: 1px solid var(--border-subtle);
++  border-radius: 8px;
++  background: var(--bg-card);
++  color: var(--text-muted);
++  font-size: 0.66rem;
++}
++.achievement strong { color: var(--text-main); font-size: 0.74rem; }
++.achievement.is-unlocked { border-color: rgba(250, 204, 21, 0.55); }
++.achievement.is-unlocked strong { color: #fde047; }
++.achievement-bar { height: 3px; overflow: hidden; border-radius: 4px; background: rgba(255, 255, 255, 0.1); }
++.achievement-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent-cyan), #fde047); }
++.achievement-unlock { margin-top: 6px; color: #fde047; font-size: 0.74rem; font-weight: 700; }
+-- 
+2.43.0
+
+
+From 7f36933b86ebc9ff82d40af6a4301ba00a30db83 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 22:30:25 +0530
+Subject: [PATCH 5/5] Polish loading screen and menus
+
+- circuit artwork and rotating tips while loading
+- menu transitions, button press feedback and click sound
+- EXIT button in the Android app
+- primary menu actions no longer truncated on landscape phones
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VRs3L9uGg7BJahmBzCgqcg
+---
+ README.md             |  2 ++
+ src/game/RaceWorld.ts | 14 +++++++++++--
+ src/game/audio.ts     | 18 +++++++++++++++++
+ src/game/hud.ts       | 47 ++++++++++++++++++++++++++++++++++---------
+ src/index.css         | 31 ++++++++++++++++++++++++++++
+ src/index.ts          |  4 ++++
+ 6 files changed, 104 insertions(+), 12 deletions(-)
+
+diff --git a/README.md b/README.md
+index bb6ddf2..a1c740d 100644
+--- a/README.md
++++ b/README.md
+@@ -7,6 +7,8 @@ A mobile-first 3D circuit racing game built with **Three.js**, **TypeScript**, *
+ - Six selectable circuits, multiple race modes, dynamic weather, day / sunset / night lighting, and AI rivals.
+ - Fourteen selectable Supra and EB110 variants, a 3D garage, paint and performance customization, and persistent player progression.
+ - Touch steering, accelerator, brake, drift and nitro controls, plus keyboard and Bluetooth gamepad support.
++- Touch steering wheel or arrow buttons, with sensitivity, vibration, camera shake, frame-rate limit and render-scale settings.
++- Twelve achievements with progress tracking, and automatic recovery if a save file is damaged.
+ - Adaptive mobile render resolution, quality presets, lazy-loaded car geometry, and streamed / disposed track sectors.
+ - First-boot car streaming progress tied to downloaded and decoded model data, with an accessible indeterminate fallback when byte totals are unavailable.
+ - Instanced track scenery and pooled impact particles to keep repeated effects lightweight.
+diff --git a/src/game/RaceWorld.ts b/src/game/RaceWorld.ts
+index acde323..1a16de2 100644
+--- a/src/game/RaceWorld.ts
++++ b/src/game/RaceWorld.ts
+@@ -259,6 +259,7 @@ export class RaceWorld {
+   private qualityPixelRatio = 1;
+   private nextFrameDueMs = 0;
+   private newAchievements: string[] = [];
++  private achievementCache: ReturnType<typeof getAchievements> = [];
+   private adaptiveRenderScale = 1;
+   private adaptiveFpsEma = 60;
+   private adaptiveSampleSec = 0;
+@@ -2977,6 +2978,11 @@ export class RaceWorld {
+     this.emitHud();
+   }
+ 
++  public playUiClick() {
++    this.audio.unlock();
++    this.audio.playUiClick();
++  }
++
+   public resetChampionship() {
+     this.profile.championship = createFreshChampionship(this.profile.selectedCar);
+     this.profile.championship.active = true;
+@@ -3696,7 +3702,7 @@ export class RaceWorld {
+         if (isPlayer) {
+           this.shakeTrauma = Math.min(1, this.shakeTrauma + wallImpact * 0.035);
+           this.audio.playImpact(wallImpact);
+-            this.buzz(Math.min(80, wallImpact * 6));
++          this.buzz(Math.min(80, wallImpact * 6));
+         }
+       }
+ 
+@@ -4284,7 +4290,11 @@ export class RaceWorld {
+       canClaimDaily: this.profile.wallet.lastDailyClaimDate !== this.getTodayIso(),
+       raceCoinsCollected: this.raceCoinsCollected,
+       lastReward: this.lastReward,
+-      achievements: getAchievements(this.profile),
++      // Nothing unlocks mid-race, so skip the per-frame recalculation while driving.
++      achievements:
++        this.mode === 'race' || this.mode === 'count'
++          ? this.achievementCache
++          : (this.achievementCache = getAchievements(this.profile)),
+       newAchievements: this.newAchievements,
+       activeChunkCount: this.activeChunkCount,
+     });
+diff --git a/src/game/audio.ts b/src/game/audio.ts
+index 66d2354..3cb4646 100644
+--- a/src/game/audio.ts
++++ b/src/game/audio.ts
+@@ -1190,6 +1190,24 @@ export class RaceAudio {
+     osc.stop(now + (go ? 0.36 : 0.18));
+   }
+ 
++  public playUiClick() {
++    if (this.settings.muted) return;
++    const ctx = this.ensureContext();
++    if (!ctx || !this.effectsBus) return;
++    const now = ctx.currentTime;
++    const osc = ctx.createOscillator();
++    const g = ctx.createGain();
++    osc.type = 'sine';
++    osc.frequency.setValueAtTime(1250, now);
++    osc.frequency.exponentialRampToValueAtTime(720, now + 0.05);
++    g.gain.setValueAtTime(0.045, now);
++    g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
++    osc.connect(g);
++    g.connect(this.effectsBus);
++    osc.start(now);
++    osc.stop(now + 0.07);
++  }
++
+   public playImpact(strength: number) {
+     if (this.settings.muted) return;
+     const ctx = this.ensureContext();
+diff --git a/src/game/hud.ts b/src/game/hud.ts
+index ad15a5f..ce7992f 100644
+--- a/src/game/hud.ts
++++ b/src/game/hud.ts
+@@ -75,6 +75,8 @@ export interface HudCallbacks {
+   onChangeCar: () => void;
+   onToggleFullscreen: () => void;
+   onInstallApp: () => void;
++  onUiClick: () => void;
++  onExitApp: () => void;
+   onTouchControl: (key: 'st' | 'th' | 'br' | 'hb' | 'nt', val: number) => void;
+ }
+ 
+@@ -146,6 +148,24 @@ const TURN_META: Record<
+   'hairpin-right': { arrow: '↷', label: 'HAIRPIN RIGHT', hot: true },
+ };
+ 
++const TRACK_ART: Record<TrackId, string> = {
++  alpine: './assets/mountain-day.webp',
++  city: './assets/city-skyline-night-hd.webp',
++  coastal: './assets/coastal-horizon-hd.webp',
++  desert: './assets/desert-canyon-hd.webp',
++  gp: './assets/gp-stadium-hd.webp',
++  japan: './assets/japan-fuji-card.webp',
++};
++
++const LOADING_TIPS = [
++  'Hold the throttle in the green zone during the countdown for a perfect launch.',
++  'Tuck in behind a rival: the slipstream adds speed and refills nitro.',
++  'Hold a drift, then straighten out to get an exit boost.',
++  'Wet roads lengthen braking distances. Brake earlier in rain.',
++  'Pick up the gold coins on the racing line to add to your payout.',
++  'Stuck or facing the wrong way? Use Reset to rejoin the track.',
++];
++
+ export class RaceHud {
+   public readonly minimapCanvas: HTMLCanvasElement;
+ 
+@@ -284,6 +304,7 @@ export class RaceHud {
+   // Diff guards & current snapshot cache
+   private lastSnap: HudSnapshot | null = null;
+   private prevMode = '';
++  private tipIndex = Math.floor(Math.random() * LOADING_TIPS.length);
+   private prevTod = '';
+   private prevWeather = '';
+   private prevDiff = '';
+@@ -335,6 +356,7 @@ export class RaceHud {
+               <button type="button" class="mini-btn max-toggle-btn" id="btn-max-gfx" title="Toggle MAX Ultra-Realistic Graphics">MAX GFX</button>
+               <button type="button" class="mini-btn" id="btn-fullscreen" title="Fullscreen Landscape [F]">FULL</button>
+               <button type="button" class="mini-btn install-btn hidden" id="btn-install-app" title="Install as APK-style App">INSTALL</button>
++              <button type="button" class="mini-btn hidden" id="btn-exit-app" title="Close the game">EXIT</button>
+             </div>
+             <div class="record-box hidden" id="garage-record"></div>
+           </header>
+@@ -914,7 +936,7 @@ export class RaceHud {
+           <div class="load-track" id="race-load-track" role="progressbar" aria-label="Race loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="load-fill" id="load-bar"></div></div>
+           <div class="loader-foot"><span class="mono">ASSET STREAMING</span><strong id="load-percent" class="mono">0%</strong></div>
+           <div class="loader-sectors" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+-          <p class="loader-tip">Only the sectors ahead are loaded. Distant scenery streams as you drive.</p>
++          <p class="loader-tip" id="load-tip"></p>
+         </div>
+       </section>
+ 
+@@ -1195,16 +1217,8 @@ export class RaceHud {
+       card.type = 'button';
+       card.className = 'track-card';
+       card.dataset.track = id;
+-      const trackArt: Record<TrackId, string> = {
+-        alpine: './assets/mountain-day.webp',
+-        city: './assets/city-skyline-night-hd.webp',
+-        coastal: './assets/coastal-horizon-hd.webp',
+-        desert: './assets/desert-canyon-hd.webp',
+-        gp: './assets/gp-stadium-hd.webp',
+-        japan: './assets/japan-fuji-card.webp',
+-      };
+       card.innerHTML = `
+-        <img class="track-card-art" src="${trackArt[id]}" alt="" loading="lazy" decoding="async" />
++        <img class="track-card-art" src="${TRACK_ART[id]}" alt="" loading="lazy" decoding="async" />
+         <span class="track-card-art-shade"></span>
+         <div class="track-card-top">
+           <strong>${t.name}</strong>
+@@ -1273,6 +1287,13 @@ export class RaceHud {
+   }
+ 
+   private bindEvents() {
++    // One delegated listener covers every menu button, including ones rendered later.
++    // Driving controls use pointer events and stay silent.
++    this.root.addEventListener('click', (e) => {
++      const button = (e.target as HTMLElement).closest('button');
++      if (button && !button.closest('.driving-deck')) this.cb.onUiClick();
++    });
++
+     // Tabs
+     this.root.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((btn) => {
+       const tab = btn.dataset.tab as HubTab;
+@@ -1560,6 +1581,7 @@ export class RaceHud {
+     this.fsBtn.addEventListener('click', () => this.cb.onToggleFullscreen());
+     this.root.querySelector('#btn-hud-fs')?.addEventListener('click', () => this.cb.onToggleFullscreen());
+     this.installBtn.addEventListener('click', () => this.cb.onInstallApp());
++    this.root.querySelector('#btn-exit-app')?.addEventListener('click', () => this.cb.onExitApp());
+     this.root.querySelector('#btn-cam')?.addEventListener('click', () => this.cb.onCycleCamera());
+     this.root.querySelector('#btn-mute')?.addEventListener('click', () => this.cb.onToggleMute());
+     this.root.querySelector('#btn-recover')?.addEventListener('click', () => this.cb.onRecoverCar());
+@@ -1837,6 +1859,11 @@ export class RaceHud {
+       if (snap.mode === 'done') {
+         this.renderResults(snap);
+       }
++      if (snap.mode === 'loading') {
++        this.loadingEl.style.setProperty('--track-art', `url("${new URL(TRACK_ART[snap.trackId], document.baseURI).href}")`);
++        this.tipIndex = (this.tipIndex + 1) % LOADING_TIPS.length;
++        this.root.querySelector('#load-tip')!.textContent = `Tip: ${LOADING_TIPS[this.tipIndex]}`;
++      }
+     }
+ 
+     // Wallet, Daily Bonus & Notification Dot sync
+diff --git a/src/index.css b/src/index.css
+index 9cb2f23..aa92daa 100644
+--- a/src/index.css
++++ b/src/index.css
+@@ -2885,3 +2885,34 @@ html.touch-force-off .pedal-aux-col {
+ .achievement-bar { height: 3px; overflow: hidden; border-radius: 4px; background: rgba(255, 255, 255, 0.1); }
+ .achievement-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent-cyan), #fde047); }
+ .achievement-unlock { margin-top: 6px; color: #fde047; font-size: 0.74rem; font-weight: 700; }
++
++/* Circuit artwork behind the race loading card */
++#screen-loading {
++  background:
++    linear-gradient(rgba(5, 9, 16, 0.45), rgba(5, 9, 16, 0.82)),
++    var(--track-art, none) center / cover no-repeat,
++    #070b12;
++}
++
++/* Menu motion */
++.tab-pane:not(.hidden) { animation: apex-rise 220ms ease-out; }
++.overlay:not(.hidden) .modal-card { animation: apex-pop 240ms ease-out; }
++.tab-btn, .seg-btn, .mini-btn, .cta-btn, .sec-btn, .festival-action, .mode-card {
++  transition: transform 110ms ease, border-color 150ms ease, background-color 150ms ease;
++}
++.tab-btn:active, .seg-btn:active, .mini-btn:active, .cta-btn:active, .sec-btn:active,
++.festival-action:active, .mode-card:active { transform: scale(0.96); }
++@keyframes apex-rise { from { opacity: 0; transform: translateY(8px); } }
++@keyframes apex-pop { from { opacity: 0; transform: scale(0.94); } }
++@media (prefers-reduced-motion: reduce) {
++  .tab-pane:not(.hidden), .overlay:not(.hidden) .modal-card { animation: none; }
++}
++
++/* Phones in landscape: keep the four primary actions readable and give the tabs more room */
++@media (max-height: 520px) and (orientation: landscape) {
++  .festival-menu { grid-template-columns: 1fr; }
++  .festival-menu-copy, .festival-action-icon, .festival-action small { display: none; }
++  .festival-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
++  .festival-action { justify-content: center; min-height: 34px; padding: 6px 4px; text-align: center; }
++  .festival-action b { font-size: 0.7rem; }
++}
+diff --git a/src/index.ts b/src/index.ts
+index f51c48c..fb68afa 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -93,6 +93,8 @@ const hud = new RaceHud(hudRoot, {
+   onChangeCar: () => world?.returnToGarage(),
+   onToggleFullscreen: () => void toggleAppFullscreen(),
+   onInstallApp: () => void triggerInstallApp(),
++  onUiClick: () => world?.playUiClick(),
++  onExitApp: () => void App.exitApp(),
+   onTouchControl: (key, val) => world?.setTouchControl(key, val),
+ });
+ 
+@@ -151,6 +153,8 @@ void preloadCarModelAsset(bootCarModel, (progress, stage) => {
+     bootSplash?.appendChild(retry);
+   });
+ 
++if (isNative) document.getElementById('btn-exit-app')?.classList.remove('hidden');
++
+ // APK-style Web App installation prompt & offline Service Worker (web only)
+ if (!isNative) {
+   window.addEventListener('beforeinstallprompt', (e) => {
+-- 
+2.43.0
+
