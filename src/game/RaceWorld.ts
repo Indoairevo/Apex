@@ -1621,9 +1621,16 @@ export class RaceWorld {
         grp.add(pillars, beams);
       }
 
+      // One signature landmark belongs to one streamed sector; the existing chunk
+      // lifecycle disposes its local GPU resources as soon as it leaves the view.
+      const waterfallChunk = Math.floor(NCH * 0.32);
+      const waterfallIndex = i0 + Math.floor(count * 0.5);
       const treeData: Array<{ x: number; z: number; size: number; yaw: number; shade: number }> = [];
       for (let i = i0 + 5; i < i1; i += 12) {
         for (const side of [-1, 1]) {
+          // Open a short sightline on the valley side so the waterfall reads
+          // clearly from the road instead of being hidden by nearby sakura crowns.
+          if (ci === waterfallChunk && side === 1 && Math.abs(i - waterfallIndex) < 28) continue;
           const hash = (i * 2246822519 + side * 3266489917) >>> 0;
           const dist = wallOffset + 14 + (hash % 22);
           treeData.push({
@@ -1656,6 +1663,136 @@ export class RaceWorld {
         crowns.instanceMatrix.needsUpdate = true; if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true; crowns.computeBoundingSphere();
         grp.add(trunks, crowns);
       }
+      if (ci === waterfallChunk) {
+        const index = waterfallIndex % N;
+        const heading = track.h[index];
+        const side = 1;
+        const nx = track.nx[index] * side;
+        const nz = track.nz[index] * side;
+        const tangentX = Math.sin(heading);
+        const tangentZ = Math.cos(heading);
+        const cliffDistance = wallOffset + 88;
+        const waterDistance = wallOffset + 80;
+        const poolDistance = wallOffset + 66;
+
+        // Low-poly basalt cliff: one local mesh, lit by the existing scene.
+        const cliff = new THREE.Mesh(
+          new THREE.BoxGeometry(8, 44, 88),
+          new THREE.MeshStandardMaterial({
+            color: 0x39454f,
+            roughness: 0.96,
+            metalness: 0.02,
+            flatShading: true,
+          })
+        );
+        cliff.position.set(
+          track.x[index] + nx * cliffDistance,
+          22,
+          track.z[index] + nz * cliffDistance
+        );
+        cliff.rotation.y = heading;
+        cliff.castShadow = false;
+        cliff.receiveShadow = false;
+        grp.add(cliff);
+
+        // A subdivided, subtly rippled water sheet keeps the cascade readable
+        // at racing distance without a particle emitter or animated simulation.
+        const waterfallGeometry = new THREE.PlaneGeometry(32, 38, 8, 16);
+        const waterPositions = waterfallGeometry.getAttribute('position');
+        for (let vertex = 0; vertex < waterPositions.count; vertex++) {
+          const x = waterPositions.getX(vertex);
+          const y = waterPositions.getY(vertex);
+          waterPositions.setZ(
+            vertex,
+            Math.sin(x * 0.34 + y * 0.22) * 0.12 +
+              Math.sin(x * 0.16 - y * 0.29) * 0.07
+          );
+        }
+        waterPositions.needsUpdate = true;
+        waterfallGeometry.computeVertexNormals();
+        const waterfallMesh = new THREE.Mesh(
+          waterfallGeometry,
+          new THREE.MeshStandardMaterial({
+            color: 0x9bdcf4,
+            emissive: 0x153d54,
+            emissiveIntensity: 0.32,
+            roughness: 0.2,
+            metalness: 0.08,
+            transparent: true,
+            opacity: 0.86,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+          })
+        );
+        waterfallMesh.position.set(
+          track.x[index] + nx * waterDistance,
+          19,
+          track.z[index] + nz * waterDistance
+        );
+        waterfallMesh.rotation.y = heading - Math.PI * 0.5;
+        waterfallMesh.renderOrder = 2;
+        waterfallMesh.castShadow = false;
+        waterfallMesh.receiveShadow = false;
+        grp.add(waterfallMesh);
+
+        // Calm plunge pool and one instanced rock rim. No per-frame updates.
+        const pool = new THREE.Mesh(
+          new THREE.CircleGeometry(16, 28),
+          new THREE.MeshStandardMaterial({
+            color: 0x1d7892,
+            roughness: 0.22,
+            metalness: 0.12,
+            transparent: true,
+            opacity: 0.82,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+          })
+        );
+        pool.rotation.x = -Math.PI * 0.5;
+        pool.position.set(
+          track.x[index] + nx * poolDistance,
+          0.16,
+          track.z[index] + nz * poolDistance
+        );
+        pool.renderOrder = 1;
+        grp.add(pool);
+
+        const rim = [
+          [-15, -5, 2.8], [-8, 10, 2.2], [5, -8, 2.6], [15, 3, 2.4],
+          [-17, 9, 1.9], [8, 17, 2.1], [18, -12, 2.0], [-3, -18, 2.3],
+        ] as const;
+        const rockGeometry = new THREE.DodecahedronGeometry(1.7, 0);
+        const rockInstances = new THREE.InstancedMesh(
+          rockGeometry,
+          new THREE.MeshStandardMaterial({
+            color: 0x56616a,
+            roughness: 0.94,
+            flatShading: true,
+          }),
+          rim.length
+        );
+        for (let rock = 0; rock < rim.length; rock++) {
+          const [along, outward, size] = rim[rock];
+          const distance = poolDistance + outward;
+          this.tmpPos.set(
+            track.x[index] + tangentX * along + nx * distance,
+            size * 0.48,
+            track.z[index] + tangentZ * along + nz * distance
+          );
+          this.tmpEuler.set(0, rock * 0.73, 0);
+          this.tmpQuat.setFromEuler(this.tmpEuler);
+          this.tmpScale.set(size, size * 0.72, size);
+          this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+          rockInstances.setMatrixAt(rock, this.tmpMat);
+          this.tmpColor.setHSL(0.56, 0.07, 0.31 + (rock % 3) * 0.035);
+          rockInstances.setColorAt(rock, this.tmpColor);
+        }
+        rockInstances.instanceMatrix.needsUpdate = true;
+        if (rockInstances.instanceColor) rockInstances.instanceColor.needsUpdate = true;
+        rockInstances.computeBoundingSphere();
+        grp.add(rockInstances);
+      }
+
       const lanternIndices: number[] = [];
       for (let i = i0 + 16; i < i1; i += 44) lanternIndices.push(i);
       if (lanternIndices.length) {
