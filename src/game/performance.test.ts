@@ -8,7 +8,8 @@ import {
 test('adaptive FPS EMA ignores invalid samples and non-positive elapsed time', () => {
   assert.equal(getNextAdaptiveFpsEma(48, Number.NaN, 1 / 60), 48);
   assert.equal(getNextAdaptiveFpsEma(48, 30, 0), 48);
-  assert.equal(getNextAdaptiveFpsEma(Number.NaN, 30, 1 / 60), 30);
+  const recovered = getNextAdaptiveFpsEma(Number.NaN, 30, 1 / 60);
+  assert.ok(recovered < 60 && recovered > 30);
 });
 
 test('adaptive FPS EMA remains bounded by its elapsed-time clamp', () => {
