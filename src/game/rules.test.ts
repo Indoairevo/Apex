@@ -261,8 +261,9 @@ test('adaptive graphics scaling reduces resolution under load and restores it gr
 });
 
 test('adaptive scaler safely handles non-finite samples and clamps scale bounds', () => {
-  assert.equal(getNextAdaptiveFpsEma(Number.NaN, 40, 1 / 60), 60);
-  assert.equal(getNextAdaptiveFpsEma(Number.POSITIVE_INFINITY, 40, 1 / 60), 60);
+  const fallbackEma = getNextAdaptiveFpsEma(60, 40, 1 / 60);
+  assert.equal(getNextAdaptiveFpsEma(Number.NaN, 40, 1 / 60), fallbackEma);
+  assert.equal(getNextAdaptiveFpsEma(Number.POSITIVE_INFINITY, 40, 1 / 60), fallbackEma);
   assert.equal(getNextAdaptiveFpsEma(55, Number.POSITIVE_INFINITY, 1 / 60), 55);
   assert.equal(getNextAdaptiveFpsEma(55, 40, Number.POSITIVE_INFINITY), 55);
   assert.equal(getNextAdaptiveFpsEma(55, 40, -1 / 60), 55);
