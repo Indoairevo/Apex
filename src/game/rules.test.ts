@@ -260,6 +260,19 @@ test('adaptive graphics scaling reduces resolution under load and restores it gr
   assert.equal(getNextAdaptiveRenderScale(0.8, Number.NaN), 0.8);
 });
 
+test('adaptive scaler safely handles non-finite samples and clamps scale bounds', () => {
+  const fallbackEma = getNextAdaptiveFpsEma(60, 40, 1 / 60);
+  assert.equal(getNextAdaptiveFpsEma(Number.NaN, 40, 1 / 60), fallbackEma);
+  assert.equal(getNextAdaptiveFpsEma(Number.POSITIVE_INFINITY, 40, 1 / 60), fallbackEma);
+  assert.equal(getNextAdaptiveFpsEma(55, Number.POSITIVE_INFINITY, 1 / 60), 55);
+  assert.equal(getNextAdaptiveFpsEma(55, 40, Number.POSITIVE_INFINITY), 55);
+  assert.equal(getNextAdaptiveFpsEma(55, 40, -1 / 60), 55);
+
+  assert.equal(getNextAdaptiveRenderScale(0.2, 50), 0.66);
+  assert.equal(getNextAdaptiveRenderScale(1.4, 50), 1);
+  assert.equal(getNextAdaptiveRenderScale(0.8, Number.POSITIVE_INFINITY), 0.8);
+});
+
 test('adaptive FPS smoothing is time-based and refresh-rate independent', () => {
   let at60Hz = 60;
   let at120Hz = 60;
